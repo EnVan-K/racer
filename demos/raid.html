@@ -688,13 +688,13 @@ function drop(id) {
 }
 const stMsg = () => ({ t: "st", hp: Math.ceil(boss.hp), max: boss.hpMax, left: Math.ceil(game.left), team: Math.round(team.hp), ph: boss.phase, ko: game.ko > 0 ? Math.ceil(game.ko) : 0,
   ch: charge && !charge.clearAt ? { n: charge.n, goal: charge.goal, left: Math.max(0, Math.ceil(charge.dur - charge.t)) } : null });
-const welcome = () => Object.assign(stMsg(), { t: "welcome", game: "raid", cls: true, code: room.code, grade: cfg.grade, set: setPayload(), rules: rules(), phase: game.phase, dur: game.dur });
+const welcome = () => Object.assign(stMsg(), { t: "welcome", game: "raid", cls: true, code: room.code, rn: game.rn, grade: cfg.grade, set: setPayload(), rules: rules(), phase: game.phase, dur: game.dur });
 function onData(conn, d) {
   if (!d || typeof d !== "object") return;
   const k = conns.get(conn.peer);
   if (d.t === "hello") {
     const pid = String(d.pid || conn.peer).slice(0, 40);
-    for (const o of conns.values()) if (o.pid === pid && o.id !== conn.peer) { try { o.conn.close(); } catch (e) {} conns.delete(o.id); }   // 같은 별명이 다시 들어옴(새로 고침)
+    for (const o of conns.values()) if (o.pid === pid && o.id !== conn.peer) { send(o.conn, { t: "dup" }); const oc = o.conn; setTimeout(() => { try { oc.close(); } catch (e) {} }, 300); conns.delete(o.id); }   // 같은 별명이 다시 들어옴(새로 고침·다른 기기) → 예전 연결은 끝냄
     if (!slots.some(s => s.pid === pid) && slots.length >= MAX) { send(conn, { t: "full", max: MAX }); setTimeout(() => conn.close(), 500); return; }
     let name = clean(d.name || "친구").slice(0, 14);
     if (slots.some(s => s.pid !== pid && s.name === name)) name = name + "·" + (2 + slots.filter(s => s.pid !== pid && s.name.startsWith(name)).length);
@@ -730,7 +730,7 @@ function startRaid() {
   Object.assign(game, { phase: "fight", dur: cfg.min * 60, left: cfg.min * 60, el: 0, ko: 0, n: 0, ok: 0, rev: 0, best: 0, per: new Map(), qs: {}, win: false, rn: "r" + Date.now().toString(36), at: Date.now(), set: setName(), joined: new Set(slots.map(x => x.pid)) });
   const cnt = Math.max(2, Math.round(game.dur / 100));   // 3분 2번 · 5분 3번 · 10분 6번
   game.atk = Array.from({ length: cnt }, (_, i) => Math.round((i + 1) / (cnt + 1) * game.dur));
-  castAll(Object.assign(stMsg(), { t: "start", dur: game.dur }));
+  castAll(Object.assign(stMsg(), { t: "start", dur: game.dur, rn: game.rn }));
   boss.anim = { type: "roar", t: 0 }; shake = 0.8;
   paint(); hud();
 }

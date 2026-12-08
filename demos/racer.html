@@ -2090,6 +2090,7 @@ function clientData(d, code, timer) {
   else if (d.t === "s") applyState(d);
   else if (d.t === "snap") applySnap(d);
   else if (d.t === "end") classEnd(d.rn);
+  else if (d.t === "dup") { mp.bye = true; leaveMP("같은 별명이 다른 화면에서 들어와서 이 화면은 방에서 나왔어요"); }   // 같은 별명이 다른 기기·창에서 들어옴 → 다시 들어가지 않음(서로 밀어내기 반복 막기)
   else if (d.t === "bye") { mp.bye = true; if (state === "intro") leaveMP(mp.solo ? "선생님이 연습 방을 닫았어요" : "선생님이 수업 방을 닫았어요"); }   // 달리는 중이면 이번 판은 끝까지
 }
 // 방장(선생님)과 트랙·문제가 다르면 그것으로 바꿔서 다시 들어감 → true

@@ -74,7 +74,8 @@
   #who .shake { animation: whoShake .25s 2; }
   @media (max-width: 420px) { #who .grades { grid-template-columns: repeat(3, 1fr); } }`;
 
-  function pick() {
+  function pick(opt) {
+    const TITLE = (opt && opt.title) || "🏁 누가 달릴까요?";   // 보스 레이드 화면은 "누가 참여할까요?"
     const ids = list();
     const cur = sessionStorage.getItem(CUR) || Store.load(SOLO, null);
     const found = ids.find(p => p.id === cur);
@@ -89,7 +90,7 @@
       function home() {
         const ps = list();
         if (!ps.length) return create();
-        box.innerHTML = `${warn}<h1>🏁 누가 달릴까요?</h1><p class="sub">내 별명을 눌러요. 기록은 별명마다 따로 쌓여요.</p>
+        box.innerHTML = `${warn}<h1>${TITLE}</h1><p class="sub">내 별명을 눌러요. 기록은 별명마다 따로 쌓여요.</p>
           <div class="plist">${ps.map(p => `<button class="pc" data-id="${p.id}"><span class="x" data-del="${p.id}" title="이 별명 지우기">🗑</span><span class="em">${emojiOf(p.ani)}</span><b>${nick(p)}</b><small>${p.grade ? p.grade + "학년" : ""}</small></button>`).join("")}</div>
           <button class="big ghost" id="wNew" ${ps.length >= MAX ? "disabled" : ""}>＋ 새 별명 만들기${ps.length >= MAX ? ` (이 기기는 ${MAX}명까지)` : ""}</button>
           <button class="big ghost" id="wGet" style="margin-top:8px;font-size:1rem">📥 선생님 방에서 내 별명 가져오기<br><small style="font-weight:600">다른 기기에서 쓰던 별명 · 비밀 숫자를 잊었을 때</small></button>`;

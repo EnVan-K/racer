@@ -101,7 +101,7 @@ let code = (URLQ.get("room") || "").replace(/\D/g, "").slice(0, 4);
 if (URLQ.has("room")) history.replaceState(null, "", location.pathname);
 if (!code && !PREVIEW) code = sessionStorage.getItem("raid:room") || "";
 // 누가 하나요? (레이싱과 같은 별명 · 같은 복습 노트)
-const PLAYER = PREVIEW ? { id: "preview", nick: "미리 보기", emoji: "👀", grade: 3, ns: "raid-preview:" } : await window.RacerProfile.pick();
+const PLAYER = PREVIEW ? { id: "preview", nick: "미리 보기", emoji: "👀", grade: 3, ns: "raid-preview:" } : await window.RacerProfile.pick({ title: "🐉 누가 레이드에 참여할까요?" });
 const NS = PLAYER.ns;
 
 // ───── 문제 (레이싱과 같은 규칙 · 같은 복습 노트에 기록) ─────
@@ -205,7 +205,8 @@ function nextQ() {
   clearTimeout(Q.nextT);
   if (S.phase !== "fight" || S.ko > 0 || S.view === "closed") return;
   Speech.stop();
-  const play = effPlay(), q = engine.next(play === "blank" ? x => x.kind === "blank" : x => x.kind !== "blank");
+  const want = effPlay(), q = engine.next(want === "blank" ? x => x.kind === "blank" : x => x.kind !== "blank");
+  const play = q.kind === "blank" ? "blank" : "pop";   // 그 방식 문제가 모자라 다른 종류가 뽑혀도 그 문제에 맞는 창으로
   const b = play === "pop" ? QF.build(q, wantK(), negOK()) : null;
   const chars = (b ? b.stem.length + b.opts.reduce((a, o) => a + String(q.c[o]).length, 0) : q.q.length);
   Object.assign(Q, { q, b, play, t0: now(), answered: false, typed: "", tiles: null, pick: [], hint: false, read: chars / (CPS[grade] || 5) + 1.2,
@@ -259,6 +260,7 @@ function answer(v, why) {
   if (!PREVIEW) engine.record(q, ok);
   const fast = ok && t <= Q.read + 3;
   S.me.n++; if (ok) { S.me.right++; S.me.combo++; S.me.best = Math.max(S.me.best, S.me.combo); if (review) S.me.rev++; const c = review ? 20 : 10; S.me.coins += c; coinsAdd(c, q); } else S.me.combo = 0;
+  saveMe();
   hostSend({ t: "ans", ok: ok ? 1 : 0, fast: fast ? 1 : 0, review: ok && review ? 1 : 0, it: [String(q.id), q.q, ansText(q), ok ? 1 : 0, String(chose || "").slice(0, 40), Q.play] });
   renderQ();
   if (Q.play === "pop") [...$("pqOpts").children].forEach((bt, i) => { const o = Q.b.opts[i], tr = q.ok.includes(o); bt.disabled = true;
@@ -298,7 +300,7 @@ async function connect(silent) {
   peer.on("error", e => { clearTimeout(timer); if (alive || sessionStorage.getItem("raid:room") === code && tries < 12) return retry("연결이 끊겼어요");
     fail(e.type === "peer-unavailable" ? `${code}번 방을 찾지 못했어요. 번호를 확인해 주세요` : "연결하지 못했어요 (인터넷·학교 방화벽 확인)"); });
 }
-function fail(msg) { S.err = msg; S.view = "join"; alive = false; render(); }
+function fail(msg) { if (S.view === "closed") return; S.err = msg; S.view = "join"; alive = false; render(); }
 function retry(msg) {   // 잠깐 끊김 → 같은 방에 다시 들어감 (문제 창은 그대로)
   alive = false; if (S.view === "closed") return;
   if (++tries > 15) { sessionStorage.removeItem("raid:room"); return fail(msg + " · 방 번호를 다시 적어 주세요"); }
@@ -312,21 +314,24 @@ function gotHost(d) {
     if (d.game !== "raid") { location.replace("racer.html?room=" + code); return; }   // 레이싱 수업 방이면 레이싱으로
     alive = true; tries = 0; $("status").textContent = ""; sessionStorage.setItem("raid:room", code);
     useRoom(d); upd(d); hostSend(bundle());
-    if (d.phase === "fight") { if (S.view !== "q" || !Q.q) nextQ(); else render(); }
+    if (d.rn && S.rn !== d.rn) { const sv = JSON.parse(sessionStorage.getItem("raid:me") || "null"); S.rn = d.rn; if (sv && sv.rn === d.rn) S.me = sv.me; }   // 새로 고쳐도 이번 판 내 기록 이어서
+    if (d.phase === "fight") { if (S.view !== "q" || !Q.q) nextQ(); }
     else if (d.phase === "end") { S.view = "wait"; render(); }
     else { S.view = "wait"; render(); }
   } else if (d.t === "cfg") { useRoom(d); }
-  else if (d.t === "start") { upd(d); S.me = { right: 0, n: 0, rev: 0, coins: 0, dmg: 0, best: 0, combo: 0 }; S.end = null; fly("⚔️ 레이드 시작!", "small"); nextQ(); }
+  else if (d.t === "start") { upd(d); S.rn = d.rn; S.me = { right: 0, n: 0, rev: 0, coins: 0, dmg: 0, best: 0, combo: 0 }; saveMe(); S.end = null; fly("⚔️ 레이드 시작!", "small"); nextQ(); }
   else if (d.t === "st") { upd(d); }
-  else if (d.t === "hit") { S.me.dmg += +d.dmg || 0; fly(d.crit ? `⚡ ${d.dmg}!` : `⚔️ ${d.dmg}`, d.crit ? "crit" : ""); $("top").classList.remove("hitfx"); void $("top").offsetWidth; $("top").classList.add("hitfx"); }
+  else if (d.t === "hit") { S.me.dmg += +d.dmg || 0; saveMe(); fly(d.crit ? `⚡ ${d.dmg}!` : `⚔️ ${d.dmg}`, d.crit ? "crit" : ""); $("top").classList.remove("hitfx"); void $("top").offsetWidth; $("top").classList.add("hitfx"); }
   else if (d.t === "slam") { fly(d.ok ? "🛡️ 방패로 막았어요!" : "💥 앗, 맞았어요!", d.ok ? "heal" : "small"); }
   else if (d.t === "ko") { S.ko = +d.sec || 6; topHud(); clearTimeout(Q.nextT); Speech.stop(); }
   else if (d.t === "up") { S.ko = 0; topHud(); fly("💪 다시 일어났어요!", "heal"); if (S.view !== "q" || Q.answered || !Q.q) nextQ(); else Q.t0 = now(); }
   else if (d.t === "end") { S.phase = "end"; S.end = d; S.ch = null; S.hp = d.win ? 0 : Math.round(S.max * (+d.pct || 0) / 100); clearTimeout(Q.nextT); Speech.stop(); S.view = "end"; S.ko = 0; render(); topHud(); hostSend(bundle()); }
   else if (d.t === "lobby") { S.phase = "setup"; S.view = "wait"; S.ch = null; render(); topHud(); }
+  else if (d.t === "dup") { alive = false; sessionStorage.removeItem("raid:room"); clearTimeout(Q.nextT); S.err = "같은 별명이 다른 화면에서 들어와서 이 화면은 나왔어요"; S.view = "closed"; render(); topHud(); try { peer.destroy(); } catch (e) {} }
   else if (d.t === "full") { fail(`방이 꽉 찼어요 (최대 ${d.max || 30}명)`); }
   else if (d.t === "bye") { alive = false; sessionStorage.removeItem("raid:room"); clearTimeout(Q.nextT); S.err = "선생님이 레이드 방을 닫았어요"; S.view = "closed"; S.phase = "setup"; render(); topHud(); try { peer.destroy(); } catch (e) {} }
 }
+function saveMe() { if (S.rn) try { sessionStorage.setItem("raid:me", JSON.stringify({ rn: S.rn, me: S.me })); } catch (e) {} }
 function upd(d) {
   if (d.phase) S.phase = d.phase; if (d.t === "start" || d.t === "st") S.phase = d.t === "start" ? "fight" : S.phase === "setup" ? "fight" : S.phase;
   if (d.hp != null) S.hp = d.hp; if (d.max) S.max = d.max; if (d.left != null) S.left = d.left; if (d.team != null) S.team = d.team; if (d.ph != null) S.ph = d.ph;
