@@ -59,7 +59,7 @@
 </head>
 <body>
 <div class="wrap">
-  <a href="../index.html" class="muted">← 처음으로</a> · <a href="teacher.html" class="muted">📚 선생님 문제 세트</a> · <a href="racer.html?preview=1" class="muted" target="_blank">🏁 게임 미리 해 보기</a>
+  <a href="../index.html" class="muted">← 처음으로</a> · <a href="teacher.html" class="muted">📚 선생님 문제 세트</a> · <a href="racer.html?preview=1" class="muted" target="_blank">🏁 게임 미리 해 보기</a> · <a href="raid.html" class="muted">🐉 보스 레이드 (TV)</a>
   <h1>🏫 수업 진행 화면 <span class="muted" style="font-size:1rem;font-weight:700">선생님은 진행만, 학생은 QR로 들어와 달려요</span></h1>
   <div class="tabs" id="tabs">
     <button data-t="run" class="on">🚦 수업</button>
@@ -344,13 +344,13 @@ function resHTML() {
   const ks = Object.values(results.kids).filter(k => k.races > 0).sort((a, b) => (b.n ? b.right / b.n : 0) - (a.n ? a.right / a.n : 0));
   const qs = Object.values(results.qs).filter(q => q.n > 0).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.n - a.n);
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-  const last = results.races.filter(r => !r.solo).pop(), nSolo = results.races.filter(r => r.solo).length;
-  return `<div class="bar2"><b>오늘 함께 ${results.races.length - nSolo}판${nSolo ? ` · 각자 연습 ${nSolo}번` : ""}</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
+  const last = results.races.filter(r => !r.solo && !r.raid).pop(), nSolo = results.races.filter(r => r.solo).length, nRaid = results.races.filter(r => r.raid).length;
+  return `<div class="bar2"><b>오늘 함께 ${results.races.length - nSolo - nRaid}판${nSolo ? ` · 각자 연습 ${nSolo}번` : ""}${nRaid ? ` · 🐉 보스 레이드 ${nRaid}번` : ""}</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
       <button class="btn" id="csvKids" ${ks.length ? "" : "disabled"}>📥 학생별 엑셀(CSV)</button><button class="btn" id="csvQs" ${qs.length ? "" : "disabled"}>📥 문제별 엑셀(CSV)</button><button class="btn" id="clrRes">🧹 오늘 결과 지우기</button></div>
     ${last ? `<div class="panel" style="margin-bottom:12px"><h2>🏁 마지막 판 (${last.rn}번째 · ${TRACKS[last.track] ? TRACKS[last.track].join(" ") : ""} · ${last.set})</h2>
       <div class="kids">${last.rows.map((r, i) => `<div class="kid"><span class="em">${r.cut ? "⏹" : ["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${esc(r.name)}<small>${r.cut ? "" : fmt(r.ft) + " · "}✅ ${r.right}/${r.n}</small></div>`).join("") || `<p class="muted">결과가 아직 없어요.</p>`}</div></div>` : ""}
     <div class="two">
-      <div class="panel"><h2>🙋 학생별 (정답률 순)</h2>${ks.length ? `<div class="scroll"><table><tr><th>별명</th><th class="num">판</th><th class="num">맞힘/문제</th><th class="num">정답률</th><th class="num">최고 기록</th></tr>
+      <div class="panel"><h2>🙋 학생별 (정답률 순)</h2>${ks.length ? `<div class="scroll"><table><tr><th>별명</th><th class="num" title="보스 레이드 포함">판</th><th class="num">맞힘/문제</th><th class="num">정답률</th><th class="num">최고 기록</th></tr>
         ${ks.map(k => `<tr><td>${esc(k.name)}${k.grade ? ` <small class="muted">${k.grade}학년</small>` : ""}</td><td class="num">${k.races}</td><td class="num">${k.right}/${k.n}</td><td class="num"><span class="pct ${pct(k.right, k.n) < 60 ? "hot" : ""}">${pct(k.right, k.n)}%</span></td><td class="num">${k.best ? fmt(k.best) : "-"}</td></tr>`).join("")}</table></div>` : `<p class="muted">아직 완주한 학생이 없어요.</p>`}</div>
       <div class="panel"><h2>❗ 많이 틀린 문제 (다시 짚어 줄 것)</h2>${qs.length ? `<div class="scroll"><table><tr><th>문제</th><th>정답</th><th>많이 고른 틀린 답</th><th class="num">푼 수</th><th class="num">오답률</th></tr>
         ${qs.map(q => `<tr><td>${esc(q.q)}</td><td>${esc(q.a)}</td><td class="muted">${esc(topWrong(q))}</td><td class="num">${q.n}</td><td class="num"><span class="pct ${pct(q.wrong, q.n) >= 40 ? "hot" : ""}">${pct(q.wrong, q.n)}%</span></td></tr>`).join("")}</table></div>` : `<p class="muted">아직 기록이 없어요.</p>`}</div>
@@ -420,6 +420,12 @@ function csv(kind, rows) {   // 엑셀에서 한글이 깨지지 않게 BOM을 �
   const cell = v => { v = String(v ?? ""); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   download(`정답레이싱-${kind}-${new Date().toISOString().slice(0, 10)}.csv`, "﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
 }
+// 보스 레이드 화면(같은 브라우저의 다른 탭)이 결과·보관함을 저장하면 여기도 새로 읽음
+addEventListener("storage", e => {
+  if (e.key === "class:results") { const r = Store.load("class:results", null); if (r && r.day === today) { results = r; if (tab === "res" || SOLO()) render(); } }
+  else if (e.key === "class:vault") { vault = Store.load("class:vault", {}); if (tab === "vault") render(); }
+});
+if (new URLSearchParams(location.search).get("tab") === "res") tab = "res";
 $("tabs").onclick = e => { const b = e.target.closest("[data-t]"); if (!b) return; tab = b.dataset.t; render(); };
 $("tvBtn").onclick = () => { tv = !tv; document.body.classList.toggle("tv", tv); $("tvBtn").textContent = tv ? "🖥️ 보통 크기" : "🖥️ 크게 보기"; if (tv && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!tv && document.fullscreenElement) document.exitFullscreen(); };
 // 달리는 동안 순위판만 0.5초마다 새로 그림
