@@ -809,8 +809,7 @@ const chevTex = LANE_COL.map(col => canvasTex(64, 64, (x, w, h) => {
   x.strokeStyle = "#ffffff"; x.lineWidth = 9; x.lineJoin = "miter"; x.beginPath(); x.moveTo(12, 46); x.lineTo(32, 24); x.lineTo(52, 46); x.stroke();
 }, 1, 2.5));
 const gates = [];
-for (let k = 0; k < GATES_PER_LAP; k++) {
-  const idx = Math.floor((k + 0.6) * N / GATES_PER_LAP);
+function makeGate(k, idx) {
   const grp = gateArch("#3a3f4b", `문제 ${k + 1}  ·  정답 차선으로!`); placeAt(grp, idx); scene.add(grp);
   const frameG = new THREE.BoxGeometry(ROAD_W / 3 - 0.1, 3.0, 0.3), frameM = std("#1f2430", 0.6, 0.2), rodG = new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6);
   const floors = [];
@@ -824,7 +823,16 @@ for (let k = 0; k < GATES_PER_LAP; k++) {
     floor.rotation.x = -Math.PI / 2; floor.position.set(x, 0.06, 7); grp.add(floor); floors.push(floor);
     return mesh;
   });
-  gates.push({ k, idx, grp, panels, floors, q: null, opts: null, correct: 0, reveal: 0, hint: -1 });
+  return { k, idx, grp, panels, floors, q: null, opts: null, correct: 0, reveal: 0, hint: -1 };
+}
+for (let k = 0; k < GATES_PER_LAP; k++) gates.push(makeGate(k, Math.floor((k + 0.6) * N / GATES_PER_LAP)));
+// 팝업·빈칸 모드: 길 위 고정 문 대신, 쉬는 시간이 끝날 때쯤 내 카트 앞에 나타나는 '문제 문' 하나 (고정 문은 숨기고 컴퓨터 카트만 씀)
+const qGate = makeGate(-1, 0); qGate.grp.visible = false; qGate.active = false;
+function setQGateLabel() { const m = qGate.grp.userData.sign.material; if (m.map) m.map.dispose(); m.map = textTex(`${PLAY === "blank" ? "✏️ 빈칸 문제" : "📝 문제"}  ·  지나가면 문제 창이 떠요`, 1024, 72, "#ffffff", "#3a3f4b", 52); m.needsUpdate = true; }
+function placeQGate() {   // 보통 속도로 약 3초 뒤에 닿을 자리
+  const tLeft = Math.max(3, pop.restUntil - raceTime), d = Math.max(45, MAX_SPEED * G().sp * tLeft), steps = Math.round(d / SEG);
+  if (((LAPS + 1) * N - ((me.lap + 1) * N + me.idx) - steps) * SEG < 40) return false;   // 결승선 바로 앞이면 더 내지 않음
+  qGate.idx = wrap(me.idx + steps); placeAt(qGate.grp, qGate.idx); qGate.grp.visible = true; qGate.active = true; newQuestion(qGate); return true;
 }
 // 문제는 "내가 다음에 지날 문" 하나에만, 그 문이 다음 차례가 될 때 뽑음 → 복습 순서가 정확하고 같은 문제가 두 문에 동시에 나오지 않음
 let drawSeq = 0;
@@ -850,9 +858,8 @@ function newQuestion(g) {
   Object.assign(g, { q, b, stem: b.stem, neg: b.neg, opts, correct: opts.indexOf(b.ans), reveal: 0, hint: -1, draw: ++drawSeq, shownAt: null, clearAt: 0 });
   g.panels.forEach((p, l) => { const o = opts[l]; setPanel(p, o == null ? "✕" : q.c[o], o == null ? "#9aa1ad" : LANE_COL[l]); g.floors[l].material.opacity = o == null ? 0.15 : 1; });
 }
-function restGate(g) { clearGate(g); g.rest = true; g.panels.forEach(p => setPanel(p, "☕", "#5f8f6e")); }
 function clearGate(g) {
-  Object.assign(g, { rest: false, q: null, opts: null, correct: -1, hint: -1, reveal: 0, shownAt: null, clearAt: 0 });
+  Object.assign(g, { q: null, opts: null, correct: -1, hint: -1, reveal: 0, shownAt: null, clearAt: 0 });
   g.panels.forEach(p => setPanel(p, "?", "#4a5060")); g.floors.forEach(f => f.material.opacity = 0.25);
 }
 // 문제를 읽는 데 필요한 시간(초): 학년별 읽기 속도, 읽어주기를 켜면 말하는 시간도
@@ -1216,7 +1223,7 @@ addEventListener("blur", () => keys.clear());
   b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off); });
 
 function resetRace() {
-  SK.clear(); raceTime = 0; log = []; results = []; raceCoins = 0; rollT = 0; itemStats = { got: 0, used: 0, star: 0, blocked: 0 };
+  SK.clear(); raceTime = 0; log = []; results = []; pop.restUntil = 1.5; qGate.active = false; qGate.grp.visible = false; raceCoins = 0; rollT = 0; itemStats = { got: 0, used: 0, star: 0, blocked: 0 };
   gates.forEach(clearGate);
   racers.forEach((r, i) => {
     const gi = r.grid ?? i, back = mp.cls ? 18 + Math.floor(gi / 3) * 8 : 18 + gi * 9; const idx = wrap(-Math.round(back / SEG));
@@ -1236,7 +1243,6 @@ function crossed(prev, cur, target) { // prev→cur 사이(앞 방향)에 target
   const d = wrap(cur - prev); if (d > N / 2) return false; return wrap(target - prev) > 0 && wrap(target - prev) <= d;
 }
 function onGate(r, g) {
-  if (r.isPlayer && g.rest) { clearGate(g); return; }   // 쉬어 가는 문
   if (r.isPlayer && !g.q) return;
   if (PLAY !== "lane") {   // 팝업 모드: 내 카트는 팝업을 열고, 컴퓨터 카트는 잠깐 '생각'하며 천천히 달린 뒤 결과
     if (!r.isPlayer) { r.think = raceTime + rnd(2, 5) * (raceGrade <= 2 ? 1.4 : 1) * (PLAY === "blank" ? 1.3 : 1); r.pendOk = Math.random() < r.skill; return; }
@@ -1330,7 +1336,7 @@ function answerPop(v, why) {
   if (!pop.open || pop.answered) return;
   const q = pop.q, t = raceTime - pop.t0;
   if (!why && PLAY === "blank" && !String(v).trim()) { Sound.click(); return; }
-  pop.answered = true;
+  pop.answered = true; pop.restUntil = raceTime + GAP();
   const sk = $("pqSkip"); if (sk) sk.parentNode.remove(); const tb = $("pqT"); if (tb) tb.parentNode.remove();
   let ok, chose, ans, stem;
   if (PLAY === "pop") { const b = pop.b; ok = !why && b.opts[v] === b.ans; chose = why ? WHY[why] : q.c[b.opts[v]]; ans = q.c[b.ans]; stem = b.stem; }
@@ -1351,7 +1357,7 @@ function answerPop(v, why) {
 }
 function closePop() {
   if (!pop.open) return;
-  if (state === "race") pop.restUntil = raceTime + GAP();
+  if (state === "race") pop.restUntil = Math.max(pop.restUntil, raceTime + 1);
   const g = pop.g; pop.open = false; pop.answered = false; pop.q = null; document.body.classList.remove("popping"); $("popQ").innerHTML = "";
   if (g) clearGate(g); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -1506,10 +1512,7 @@ function updateRacer(r, dt) {
     let readCap = Infinity; const ng = gates[r.nextGate % GATES_PER_LAP];
     if (PLAY === "lane" && state === "race" && !r.done && ng.q && ng.shownAt != null) { const left = Math.max(readNeed(ng), GAP()) - (raceTime - ng.shownAt), dist = wrap(ng.idx - r.idx) * SEG; if (left > 0 && dist < 260) readCap = Math.max(5, dist / left); }
     // 팝업 모드: 문제 창이 닫힌 뒤 '문제 간격'이 지나기 전에는 다음 문에 닿지 않게 천천히
-    r.restLeft = 0;
-    if (PLAY !== "lane" && state === "race" && !r.done && !pop.open && ng.q && raceTime < pop.restUntil) { const left = pop.restUntil - raceTime, c = wrap(ng.idx - r.idx) * SEG / left;
-      if (c < MAX_SPEED * G().sp * 0.5) restGate(ng);   // 너무 느리게 가야 하면 이 문은 '쉬어 가는 문'으로 (보통 속도로 지나감)
-      else if (c < readCap) { readCap = c; r.restLeft = left; } }
+
     r.reading = readCap < maxS;
     const cruise = auto && !pop.answered ? MAX_SPEED * G().sp * CRUISE : Infinity;   // 답하면 바로 부스터를 쓸 수 있게
     const cap = r.done ? 0 : Math.min(maxS * (offroad ? 0.55 : 1), readCap, cruise);
@@ -1558,7 +1561,8 @@ function updateRacer(r, dt) {
     r.steerVis = THREE.MathUtils.clamp((r.targetLat - r.lat) * -0.35, -1, 1);
   }
   // 문 통과
-  if (!r.remote) for (const g of gates) if (crossed(prev, r.idx, g.idx) && r.lap >= 0 && !r.done) { onGate(r, g); r.nextGate = g.k + 1; }
+  if (!r.remote) for (const g of gates) if (crossed(prev, r.idx, g.idx) && r.lap >= 0 && !r.done) { if (!(r.isPlayer && PLAY !== "lane")) onGate(r, g); r.nextGate = g.k + 1; }
+  if (r.isPlayer && PLAY !== "lane" && qGate.active && !r.done && crossed(prev, r.idx, qGate.idx)) { qGate.active = false; onGate(r, qGate); }
   // 랩
   if (!r.remote && crossed(prev, r.idx, 0)) {
     r.lap++; r.nextGate = 0;
@@ -1626,7 +1630,7 @@ function drawMini() {
   const B = miniBounds, tx = x => B.ox + (x - B.x0) * B.s, tz = z => B.oz + (z - B.z0) * B.s;
   mini.clearRect(0, 0, 300, 300); mini.lineWidth = 12; mini.strokeStyle = "rgba(255,255,255,.85)"; mini.lineJoin = "round"; mini.beginPath();
   for (let i = 0; i <= N; i += 8) { const p = P[wrap(i)]; i ? mini.lineTo(tx(p.x), tz(p.z)) : mini.moveTo(tx(p.x), tz(p.z)); } mini.stroke();
-  gates.forEach(g => { mini.fillStyle = "#ffd54a"; mini.beginPath(); mini.arc(tx(P[g.idx].x), tz(P[g.idx].z), 7, 0, 7); mini.fill(); });
+  (PLAY === "lane" || state === "intro" ? gates : qGate.active ? [qGate] : []).forEach(g => { mini.fillStyle = "#ffd54a"; mini.beginPath(); mini.arc(tx(P[g.idx].x), tz(P[g.idx].z), 7, 0, 7); mini.fill(); });
   racers.forEach(r => { mini.fillStyle = r.isPlayer ? "#ff3b3b" : r.color; mini.beginPath(); mini.arc(tx(r.x), tz(r.z), r.isPlayer ? 11 : 8, 0, 7); mini.fill(); if (r.isPlayer) { mini.strokeStyle = "#fff"; mini.lineWidth = 3; mini.stroke(); } });
 }
 function hud() {
@@ -1641,9 +1645,9 @@ function hud() {
   const dist = wrap(g.idx - me.idx) * SEG;
   const showQ = PLAY === "lane" && me.lap >= 0 && !me.done && g.q && dist < 260;
   $("qcard").style.display = showQ ? "block" : "none";
-  const restG = PLAY !== "lane" && state === "race" && !me.done && g.rest, rest = restG || (PLAY !== "lane" && state === "race" && me.restLeft > 0 && me.speed < MAX_SPEED * G().sp * 0.97);
+  const restL = pop.restUntil - raceTime, rest = PLAY !== "lane" && state === "race" && !me.done && !pop.open && !qGate.active && restL > 0.5 && log.length > 0;
   $("restTag").style.display = rest ? "block" : "none";
-  if (rest) $("restTag").textContent = restG ? "☕ 이번 문은 쉬어 가요" : `☕ 쉬는 시간 · 다음 문제까지 ${Math.ceil(me.restLeft)}초`;
+  if (rest) $("restTag").textContent = `☕ 쉬는 시간 · 다음 문제까지 ${Math.ceil(restL)}초`;
   if (showQ) {
     const lane = me.lat < -ROAD_W / 6 ? 0 : me.lat > ROAD_W / 6 ? 2 : 1;
     $("qnum").textContent = `문제 ${log.length + 1} · ${g.q.s}${g.opts.filter(o => o != null).length === 2 ? " · 2지선다" : ""}`;
@@ -1716,7 +1720,8 @@ addEventListener("popstate", () => { backArmed = false; if (handleBack()) armBac
 function startCountdown() {
   if (!mp.on) raceGrade = mp.solo && mp.grade ? mp.grade : myGrade; applyGradeUI();
   RULE = (mp.on || mp.solo) && mp.rules ? mp.rules : { play: myPlay, k: "auto", neg: "auto", gap: 10 }; PLAY = effPlay(RULE.play);   // 방(선생님·친구)에서는 방장이 정한 모드
-  closePop(); closePause(); gates.forEach(clearGate); setGateLabels(); pop.restUntil = 0; $("restTag").style.display = "none";
+  closePop(); closePause(); gates.forEach(clearGate); setGateLabels(); $("restTag").style.display = "none";
+  gates.forEach(g => g.grp.visible = PLAY === "lane"); qGate.grp.visible = qGate.active = false; if (PLAY !== "lane") setQGateLabel();
   ["startScr", "garageScr", "trackScr", "endScr", "badgeScr", "mpScr"].forEach(id => $(id).style.display = "none"); garageOpen = false; look = Object.assign({}, prof.equip); applyLook(look); ["hudTL", "hudSpeed", "mini", "itemBox"].forEach(id => $(id).style.display = "");
   Sound.init(); resetRace(); state = "count"; countT = 3.2; lastCount = ""; ensureDaily(); misDoneRace = []; raceStreakNow = 0; raceOff = false; raceStartXP = prof.xp;
   if (mp.solo) mpMyState("race");
@@ -1847,6 +1852,7 @@ function soloCheck() {
 }
 function toMenu() {
   if (soloCheck()) return;
+  gates.forEach(g => g.grp.visible = true); qGate.grp.visible = qGate.active = false;
   if (mp.solo) mpMyState("lobby");
   Speech.stop(); state = "intro"; closePop(); closePause(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
   look = Object.assign({}, prof.equip); applyLook(look); showStart();
@@ -2269,9 +2275,10 @@ function step(dt) {
     if (countT <= -0.4) { c.style.display = "none"; state = "race"; }
   }
   gates.forEach(g => { if (g.clearAt && raceTime >= g.clearAt) clearGate(g); });
+  if (PLAY !== "lane" && state === "race" && me.lap >= 0 && !me.done && !pop.open && !qGate.active && raceTime >= pop.restUntil - 3) placeQGate();
   if (pop.open && pop.answered && raceTime >= pop.closeAt) closePop();
   if (pop.open && !pop.answered && state === "race") { const k = (raceTime - pop.t0) / popLimit(), bar = $("pqT"); if (bar) bar.style.width = Math.max(0, 100 - k * 100) + "%"; if (k >= 1) answerPop(null, "timeout"); }
-  if ((state === "count" || state === "race") && !me.done) { const ng = gates[me.nextGate % GATES_PER_LAP]; if (!ng.q && !ng.rest && !(me.lap === LAPS - 1 && me.nextGate >= GATES_PER_LAP)) newQuestion(ng); }
+  if ((state === "count" || state === "race") && !me.done) { const ng = gates[me.nextGate % GATES_PER_LAP]; if (PLAY === "lane" && !ng.q && !(me.lap === LAPS - 1 && me.nextGate >= GATES_PER_LAP)) newQuestion(ng); }
   if (state === "race" || state === "finish") { raceTime += state === "race" ? dt : 0; racers.forEach(r => updateRacer(r, dt)); }
   else racers.forEach(r => updateRacer(r, 0));
   if (rollT > 0) { rollT -= dt; if (rollT <= 0) Sound.itemReady(); }
@@ -2324,7 +2331,7 @@ function loop(now) {
 resetRace(); step(0); showStart();
 { const j = sessionStorage.getItem("demo-racer:mpJoin") || (ROOM_Q.length === 4 ? ROOM_Q : "") || sessionStorage.getItem("demo-racer:clsRoom") || ""; if (j) { sessionStorage.removeItem("demo-racer:mpJoin"); openMP(); mpJoin(j); } }
 requestAnimationFrame(loop);
-window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, SEG, get ctrlMode() { return ctrlMode; }, set ctrlMode(v) { ctrlMode = v; }, openPause, handleBack, get paused() { return paused; }, PREVIEW, GAP, paintAccess, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
+window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, SEG, get ctrlMode() { return ctrlMode; }, set ctrlMode(v) { ctrlMode = v; }, openPause, handleBack, get paused() { return paused; }, qGate, PREVIEW, GAP, paintAccess, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
 </script>
 </body>
 </html>
