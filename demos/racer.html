@@ -60,6 +60,14 @@
   #snd { top: 12px; right: 12px; z-index: 25; display: flex; gap: 6px; }
   #snd button { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(20,24,40,.72); color: #fff; font-size: 1.3rem; cursor: pointer; }
   #snd button.off { opacity: .45; }
+  #menuBtn { background: rgba(225,60,70,.85) !important; }
+  .pq-time { height: 6px; border-radius: 9px; background: #e6ebf3; margin: 2px 0 8px; overflow: hidden; } .pq-time i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #3fb86a, #f2a024); }
+  .pq-bot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  .pq-skip { font: inherit; font-weight: 800; font-size: .92rem; border: 2px solid #d9dee8; background: #fff; color: #5b6475; border-radius: 12px; padding: 7px 14px; cursor: pointer; }
+  .ctrlRow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; font-weight: 800; font-size: .9rem; }
+  .ctrlRow button { font: inherit; font-weight: 800; font-size: .88rem; border: 2px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
+  .ctrlRow button.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  #pauseScr .box { text-align: center; max-width: 380px; } #pauseScr .pbtns { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   @media (max-width: 860px) { #snd { top: auto; bottom: 240px; flex-direction: column; z-index: 15; } }
   @media (max-width: 860px) and (pointer: fine) { #snd { bottom: 172px; } }
   .screen.clear { background: none; align-items: flex-end; }
@@ -131,6 +139,10 @@
   #popQ { left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100% - 20px)); max-height: 56vh; overflow: auto; background: rgba(255,255,255,.97); color: #1f2430;
     border-radius: 20px; padding: 12px 16px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.3); display: none; z-index: 6; }
   body.popping #popQ { display: block; } body.popping #touch, body.popping #itemBox { display: none !important; }
+  /* 문제 창이 떠 있는 동안: 창을 맨 위로, 순위표·지도는 창을 가리지 않게 위로 옮기거나 숨김 */
+  body.popping #popQ { z-index: 16; } body.popping #mini, body.popping #hudSpeed { display: none !important; }
+  body.popping #hudTL { top: 12px !important; bottom: auto !important; }
+  @media (max-width: 860px) { body.popping #snd { top: 12px; bottom: auto; } body.popping #snd button:not(#menuBtn) { display: none; } }
   .pq-meta { display: flex; justify-content: space-between; gap: 8px; font-size: .82rem; font-weight: 800; color: #6b7280; }
   .pq-auto { color: #2f6fdf; } .pq-text { font-size: 1.2rem; font-weight: 900; margin: 4px 0 10px; line-height: 1.4; word-break: keep-all; }
   .pq-opts { display: grid; gap: 7px; grid-template-columns: 1fr 1fr; } .pq-opts.one { grid-template-columns: 1fr; }
@@ -173,10 +185,11 @@
 <div class="ov" id="flash"></div>
 <div class="ov" id="popQ"></div>
 <canvas class="ov" id="mini" width="300" height="300" style="display:none"></canvas>
+<div class="screen" id="pauseScr" style="display:none;z-index:45"><div class="box"><h1 style="margin:0 0 6px">⏸ 잠깐!</h1><p class="muted" id="pauseMsg" style="margin:0"></p><div class="pbtns" id="pauseBtns"></div></div></div>
 <div class="ov" id="touch"><button class="tb" id="tL">◀</button><button class="tb" id="tR">▶</button><button class="tb" id="tB">브레이크</button><button class="tb empty" id="tI">🎁</button></div>
 <div class="ov" id="itemBox" style="display:none"><div id="itemIcon">🎁</div><div id="itemTxt"></div></div>
 <div id="count"></div>
-<div class="ov" id="snd"><button id="sndAll" title="소리 켜기/끄기">🔊</button><button id="sndMusic" title="배경음악 켜기/끄기">🎵</button><button id="sndTts" title="문제 읽어주기 켜기/끄기">🗣️</button></div>
+<div class="ov" id="snd"><button id="menuBtn" title="잠깐 멈춤 · 나가기" style="display:none">⏸</button><button id="sndAll" title="소리 켜기/끄기">🔊</button><button id="sndMusic" title="배경음악 켜기/끄기">🎵</button><button id="sndTts" title="문제 읽어주기 켜기/끄기">🗣️</button></div>
 
 <div class="screen" id="startScr" style="display:none"><div class="box">
   <div id="profBar"></div>
@@ -184,12 +197,14 @@
   <h1 style="font-size:1.6rem">🏁 정답 레이싱 <span class="muted" style="font-size:1rem" id="trackName"></span></h1>
   <p style="margin:4px 0 12px"><span id="playHelp">달리면서 <b>정답이 적힌 차선</b>으로!</span> 맞힐수록 🪙<b>코인</b>과 <b>면허 경험치</b>가 쌓여요. <b>2번 연속 정답</b>이면 🎁아이템, 틀렸던 문제를 다시 맞히면 ⭐<b>무지개 부스터</b>!</p>
   <div class="modes" id="modeRow"></div>
+  <div class="ctrlRow" id="ctrlRow"></div>
   <div class="menu"><button class="btn primary big" id="goBtn">🏁 혼자 출발!</button><button class="btn primary big" id="mpBtn" style="background:#3fb86a;border-color:#3fb86a">👫 친구와 달리기</button><button class="btn big" id="setBtn">📚 문제</button><button class="btn big" id="garageBtn">🔧 차고</button><button class="btn big" id="trackBtn">🗺️ 트랙</button><button class="btn big" id="badgeBtn">🏆 배지</button></div>
   <details><summary>조작 방법</summary>
   <ul>
-    <li>카트는 <b>자동으로 앞으로</b> 달려요. 핸들만 조작하면 돼요.</li>
+    <li id="hCtl">카트는 <b>자동으로 앞으로</b> 달려요. 핸들만 조작하면 돼요.</li>
     <li>조작: <kbd>←</kbd> <kbd>→</kbd> 또는 <kbd>A</kbd> <kbd>D</kbd> · 브레이크 <kbd>↓</kbd>/<kbd>S</kbd> · 태블릿은 화면 아래 버튼</li>
-    <li>위쪽 문제 카드를 보고, 문을 지날 때 <b>정답 색깔 차선</b>에 있으면 🔥<b>부스터</b>!</li>
+    <li><b style="color:#e13c46">⏸</b> 빨간 버튼: 잠깐 멈추기 · 다시 하기 · 나가기 (휴대폰 <b>뒤로</b> 버튼도 같아요)</li>
+    <li id="hGate">위쪽 문제 카드를 보고, 문을 지날 때 <b>정답 색깔 차선</b>에 있으면 🔥<b>부스터</b>!</li>
     <li>틀리면 잠깐 느려지고, 그 문제는 <b>복습 노트</b>에 들어가 다음 레이스에 다시 나와요.</li>
     <li>🎁 <b>아이템</b>: 정답 2번 연속이면 상자 1개(꼴찌일 땐 1번만 맞혀도). <kbd>Space</kbd>(또는 <kbd>↑</kbd>, 태블릿은 🎁 버튼)로 사용 — 🚀<b>터보</b> 3초 부스터 · 🛡️<b>방패</b> 오답 감속 1번 막기 · 💡<b>힌트 전구</b> 다음 문의 오답 1개 끄기. 뒤처질수록 힌트가 잘 나와요</li>
     <li>⭐ <b>복습 스타</b>: 전에 틀렸던 문제를 다시 맞히면 바로 가장 빠른 무지개 부스터!</li>
@@ -274,6 +289,8 @@ const nKind = { pick: engine.bank.filter(q => q.kind !== "blank").length, blank:
 const playOK = p => p === "blank" ? nKind.blank > 0 : nKind.pick > 0;
 let myPlay = Store.load(NS + "play", "lane"); if (!PLAYS[myPlay] || !playOK(myPlay)) myPlay = playOK("lane") ? "lane" : "blank";
 let RULE = { play: myPlay, k: "auto", neg: "auto" }, PLAY = myPlay;
+// 조작: 쉬움(기본) = 카트가 길을 따라 저절로 달리고 ◀ ▶ 한 번에 차선 한 칸 / 직접 = 핸들을 꺾어 운전
+let ctrlMode = Store.load(NS + "ctrl", "easy") === "direct" ? "direct" : "easy";
 const effPlay = p => playOK(p) ? p : (p === "blank" ? "pop" : "blank");   // 그 모드에 쓸 문항이 없으면 다른 모드로
 const wantK = () => RULE.k !== "auto" && +RULE.k >= 2 ? +RULE.k : [2, 2, 2, 3, 3, 4, 5][raceGrade] || 4;   // 학년별 보기 수 (1~2학년 2지 · 3~4학년 3지 · 5학년 4지 · 6학년 5지)
 const negOK = () => RULE.neg === "off" ? false : RULE.neg === "on" ? true : raceGrade >= 3;           // '옳지 않은 것은?'은 3학년부터
@@ -488,6 +505,7 @@ function textTex(text, w, h, fg, bg, size) {
   L.forEach((s, i) => x.fillText(s, w / 2, h / 2 + (i - (L.length - 1) / 2) * fs * 1.15));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+const TAGV = new THREE.Vector3();
 function pillTex(text, bg, fg = "#fff") {
   return canvasTex(256, 72, (x, w, h) => {
     x.fillStyle = bg; x.beginPath(); if (x.roundRect) x.roundRect(4, 4, w - 8, h - 8, 30); else x.rect(4, 4, w - 8, h - 8); x.fill();
@@ -760,7 +778,7 @@ function gateArch(color, label, accent = "#ffd54a") {
   [-1, 1].forEach(s => { const led = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W + 3.6, 0.14, 1.06), glow); led.position.y = 9.4 + s * 0.8; g.add(led); });
   if (label) {
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W + 1, 1.3), new THREE.MeshBasicMaterial({ map: textTex(label, 1024, 72, "#ffffff", color, 52) }));
-    sg.position.set(0, 9.4, 0.52); const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = -0.52; g.add(sg, sg2);
+    sg.position.set(0, 9.4, 0.52); const sg2 = sg.clone(); sg2.rotation.y = Math.PI; sg2.position.z = -0.52; g.add(sg, sg2); g.userData.sign = sg;
   }
   return g;
 }
@@ -799,6 +817,12 @@ for (let k = 0; k < GATES_PER_LAP; k++) {
 }
 // 문제는 "내가 다음에 지날 문" 하나에만, 그 문이 다음 차례가 될 때 뽑음 → 복습 순서가 정확하고 같은 문제가 두 문에 동시에 나오지 않음
 let drawSeq = 0;
+const GATE_LABEL = { lane: "정답 차선으로!", pop: "지나가면 문제 창이 떠요", blank: "지나가면 빈칸 문제" };
+let gateLabelFor = "lane";
+function setGateLabels(play = PLAY) {   // 문 위 간판 글을 이번 판 모드에 맞게 (간판 앞뒤 두 장은 같은 재료를 씀)
+  if (gateLabelFor === play) return; gateLabelFor = play;
+  gates.forEach(g => { const m = g.grp.userData.sign.material; if (m.map) m.map.dispose(); m.map = textTex(`문제 ${g.k + 1}  ·  ${GATE_LABEL[play]}`, 1024, 72, "#ffffff", "#3a3f4b", 52); m.needsUpdate = true; });
+}
 function setPanel(p, text, bg) { if (p.material.map) p.material.map.dispose(); p.material.map = textTex(text, 448, 180, "#fff", bg, 64); p.material.color.setScalar(1); p.scale.setScalar(1); p.material.needsUpdate = true; }
 function newQuestion(g) {
   const q = engine.next(PLAY === "blank" ? x => x.kind === "blank" : x => x.kind !== "blank");
@@ -1142,12 +1166,14 @@ function makeKart(color, helmet, name) {
 const racers = [];
 function makeRacer(name, body, helmet, isPlayer, lane) {
   const mesh = makeKart(body, helmet, name); scene.add(mesh);
-  if (!isPlayer) { const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: pillTex(name, body), depthWrite: false })); tag.scale.set(2.6, 0.73, 1); tag.position.y = 3.6; mesh.add(tag); }
+  if (!isPlayer) { const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: pillTex(name, body), depthWrite: false })); tag.scale.set(2.6, 0.73, 1); tag.position.y = 3.6; mesh.add(tag);
+    // 카메라 바로 앞(출발 직후 등)에서는 이름표가 화면을 가리지 않게 흐리게
+    tag.onBeforeRender = (rd, sc, cam) => { tag.getWorldPosition(TAGV); tag.material.opacity = THREE.MathUtils.clamp((TAGV.distanceTo(cam.position) - 5) / 6, 0, 1); }; }
   const r = { name, mesh, color: body, isPlayer, s: 0, lap: 0, idx: 0, lat: lane, targetLat: lane, speed: 0, heading: 0, boost: 0, slow: 0, x: 0, z: 0, done: false, finishTime: 0, vSteer: 0, ph: Math.random() * 6.28, skill: 0.6 + Math.random() * 0.25, pace: 0.93 + Math.random() * 0.06 };
   racers.push(r); return r;
 }
 const me = makeRacer("나", "#ff4b3e", "#ffd54a", true, 0);
-makeRacer("민준", "#2f7ff0", "#ffffff", false, -6);
+makeRacer("🤖 번개", "#2f7ff0", "#ffffff", false, -6);
 function applyLook(lk) {
   const ud = me.mesh.userData, p = item("paint", lk.paint), h = item("helmet", lk.helmet), f = item("flame", lk.flame);
   const base = p.c === "rainbow" ? "#7a5cff" : p.c;
@@ -1163,7 +1189,7 @@ function trailFx(r, dt, rate) {
   every(r, "t", rate, dt, () => { const [x, y, z] = kartPoint(r, rnd(-0.9, 0.9), rnd(0.4, 1.3), -2.4);
     const col = t.c === "rainbow" ? COL.setHSL(Math.random(), 1, 0.6) : t.c;
     emit(x, y, z, rnd(-0.6, 0.6), rnd(0.2, 1.2), rnd(-0.6, 0.6), rnd(0.6, 1.1), t.id === "bubble" ? 0.45 : 0.3, col, { grow: t.id === "bubble" ? 0.8 : -0.4, grav: t.id === "leaf" ? 1.5 : -0.3, alpha: 0.9 }); });
-} makeRacer("서연", "#3fb86a", "#ff6fae", false, 6); makeRacer("지호", "#8e6cf0", "#f2a541", false, -3);
+} makeRacer("🤖 바람", "#3fb86a", "#ff6fae", false, 6); makeRacer("🤖 구름", "#8e6cf0", "#f2a541", false, -3);
 
 // ───────────────── 상태 ─────────────────
 let rollT = 0, itemStats = {}, raceCoins = 0, garageOpen = false, lastCount = "", state = "intro", raceTime = 0, results = [], log = [], countT = 0, flashT = 0, clock = 0;
@@ -1182,7 +1208,7 @@ function resetRace() {
   gates.forEach(clearGate);
   racers.forEach((r, i) => {
     const gi = r.grid ?? i, back = mp.cls ? 18 + Math.floor(gi / 3) * 8 : 18 + gi * 9; const idx = wrap(-Math.round(back / SEG));
-    r.idx = idx; r.s = idx; r.lap = -1; r.lat = r.grid != null ? (mp.cls ? (gi % 3 - 1) * 6 : GRID_LAT[gi]) : r.isPlayer ? 0 : r.targetLat; r.net = null; r.speed = 0; r.boost = r.slow = 0; r.done = false; r.finishTime = 0; r.nextGate = 0; r.passedStart = false; r.slot = null; r.streak = 0; r.shield = false; r.star = 0; r.aiUseAt = 0;
+    r.idx = idx; r.s = idx; r.lap = -1; r.lat = r.grid != null ? (mp.cls ? (gi % 3 - 1) * 6 : GRID_LAT[gi]) : r.isPlayer ? 0 : r.targetLat; r.net = null; r.speed = 0; r.boost = r.slow = 0; r.done = false; r.finishTime = 0; r.nextGate = 0; r.passedStart = false; r.slot = null; r.streak = 0; r.shield = false; r.star = 0; r.aiUseAt = 0; r.laneT = null; r.lastDir = 0;
     r.x = P[idx].x + RT[idx].x * r.lat; r.z = P[idx].z + RT[idx].z * r.lat; r.heading = Math.atan2(TG[idx].x, TG[idx].z);
   });
 }
@@ -1254,10 +1280,11 @@ const lowTiles = () => raceGrade <= 2;
 const typ = ch => /[0-9]/.test(ch) ? "n" : /[a-z]/i.test(ch) ? "a" : "k";   // 1~2학년 빈칸: 글자 카드를 눌러 답 만들기
 function renderPop() {
   const q = pop.q, el = $("popQ"); if (!q) return;
-  const head = `<div class="pq-meta"><span>${PLAY === "pop" ? "📝" : "✏️"} 문제 ${log.length + 1} · ${q.s}</span><span class="pq-auto">🚗 자동으로 달리는 중</span></div>`;
+  const head = `<div class="pq-meta"><span>${PLAY === "pop" ? "📝" : "✏️"} 문제 ${log.length + 1} · ${q.s}</span><span class="pq-auto">🚗 자동으로 달리는 중</span></div>${pop.answered ? "" : `<div class="pq-time" title="남은 시간"><i id="pqT"></i></div>`}`;
+  const skip = pop.answered ? "" : `<div class="pq-bot"><button class="pq-skip" id="pqSkip">🤔 모르겠어요</button></div>`;
   if (PLAY === "pop") {
     const b = pop.b, long = b.opts.some(o => q.c[o].length > 14) || b.opts.length <= 2;
-    el.innerHTML = head + `<div class="pq-text">${stemHTML(b.stem, b.neg)}</div><div class="pq-opts ${long ? "one" : ""}" id="pqOpts">${b.opts.map((o, i) => `<button class="pq-o" data-i="${i}"><span class="num">${i + 1}</span><span>${q.c[o]}</span></button>`).join("")}</div><div id="pqFb"></div>`;
+    el.innerHTML = head + `<div class="pq-text">${stemHTML(b.stem, b.neg)}</div><div class="pq-opts ${long ? "one" : ""}" id="pqOpts">${b.opts.map((o, i) => `<button class="pq-o" data-i="${i}"><span class="num">${i + 1}</span><span>${q.c[o]}</span></button>`).join("")}</div>${skip}<div id="pqFb"></div>`;
     $("pqOpts").onclick = e => { const bt = e.target.closest(".pq-o"); if (bt && !bt.disabled) answerPop(+bt.dataset.i); };
   } else {
     const main = (QF.answers(q)[0] || "").replace(/\s/g, ""), n = [...main].length;
@@ -1267,29 +1294,34 @@ function renderPop() {
         const extra = QF.shuffle(pool.length >= 3 ? pool : [...new Set([...pool, ...({ n: "0123456789", a: "abcdefghij", k: "가나다라마바사아자차" })[typ(main[0])]])].filter(ch => !main.includes(ch))).slice(0, Math.min(4, Math.max(2, 9 - n)));
         pop.tiles = QF.shuffle([...main, ...extra]).map(ch => ({ ch, used: false })); pop.pick = []; }
       el.innerHTML = head + `<div class="pq-text">${esc(q.q)}</div><div class="pq-slots">${Array.from({ length: n }, (_, i) => `<div class="pq-slot">${pop.pick[i] != null ? pop.tiles[pop.pick[i]].ch : i === 0 && pop.hint ? `<span style="opacity:.35">${main[0]}</span>` : ""}</div>`).join("")}</div>
-        <div class="pq-tiles" id="pqTiles">${pop.tiles.map((t, i) => `<button class="pq-tile" data-i="${i}" ${t.used || pop.answered ? "disabled" : ""}>${t.ch}</button>`).join("")}<button class="pq-tile" data-back="1" ${pop.answered ? "disabled" : ""} style="background:#eef1f6">⌫</button></div><div id="pqFb"></div>`;
+        <div class="pq-tiles" id="pqTiles">${pop.tiles.map((t, i) => `<button class="pq-tile" data-i="${i}" ${t.used || pop.answered ? "disabled" : ""}>${t.ch}</button>`).join("")}<button class="pq-tile" data-back="1" ${pop.answered ? "disabled" : ""} style="background:#eef1f6">⌫</button></div>${skip}<div id="pqFb"></div>`;
       $("pqTiles").onclick = e => { const bt = e.target.closest(".pq-tile"); if (!bt || bt.disabled || pop.answered) return;
         if (bt.dataset.back) { const i = pop.pick.pop(); if (i != null) pop.tiles[i].used = false; }
         else { const i = +bt.dataset.i; pop.tiles[i].used = true; pop.pick.push(i); Sound.click(); }
         renderPop(); if (pop.pick.length === n) answerPop(pop.pick.map(i => pop.tiles[i].ch).join("")); };
     } else {
       el.innerHTML = head + `<div class="pq-text">${esc(q.q)}</div><div class="pq-boxes" title="답의 글자 수">${boxes}</div>
-        <div class="pq-row"><input id="pqIn" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="답을 적어요" value="${esc(pop.typed)}"><button class="btn primary" id="pqGo">제출</button></div><div id="pqFb"></div>`;
+        <div class="pq-row"><input id="pqIn" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="답을 적어요" value="${esc(pop.typed)}"><button class="btn primary" id="pqGo">제출</button></div>${skip}<div id="pqFb"></div>`;
       const inp = $("pqIn"); inp.oninput = () => pop.typed = inp.value;
       inp.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); answerPop(inp.value); } e.stopPropagation(); };
       $("pqGo").onclick = () => answerPop(inp.value);
       setTimeout(() => { if (pop.open && !pop.answered && document.activeElement !== inp) inp.focus({ preventScroll: true }); }, 30);
     }
   }
+  const sk = $("pqSkip"); if (sk) sk.onclick = () => answerPop(null, "skip");
 }
-function answerPop(v) {
+// 문제 창에 머무를 수 있는 시간(초): 다 되면 정답을 보여 주고 닫힘 → 모르는 문제에서 멈춰 있지 않게
+const popLimit = () => (PLAY === "pop" ? (raceGrade <= 2 ? 30 : 22) + pop.b.opts.length * 2 : (raceGrade <= 2 ? 45 : 35)) + (Speech.on ? 6 : 0);
+const WHY = { skip: "(모르겠어요)", timeout: "(시간이 다 됐어요)" };
+function answerPop(v, why) {
   if (!pop.open || pop.answered) return;
   const q = pop.q, t = raceTime - pop.t0;
-  if (PLAY === "blank" && !String(v).trim()) { Sound.click(); return; }
+  if (!why && PLAY === "blank" && !String(v).trim()) { Sound.click(); return; }
   pop.answered = true;
+  const sk = $("pqSkip"); if (sk) sk.parentNode.remove(); const tb = $("pqT"); if (tb) tb.parentNode.remove();
   let ok, chose, ans, stem;
-  if (PLAY === "pop") { const b = pop.b; ok = b.opts[v] === b.ans; chose = q.c[b.opts[v]]; ans = q.c[b.ans]; stem = b.stem; }
-  else { ok = QF.grade(q, v); chose = String(v).trim().slice(0, 40); ans = QF.answers(q).join(" / "); stem = q.q; }
+  if (PLAY === "pop") { const b = pop.b; ok = !why && b.opts[v] === b.ans; chose = why ? WHY[why] : q.c[b.opts[v]]; ans = q.c[b.ans]; stem = b.stem; }
+  else { ok = !why && QF.grade(q, v); chose = why ? WHY[why] : String(v).trim().slice(0, 40); ans = QF.answers(q).join(" / "); stem = q.q; }
   const res = answerResult(me, q, ok, { chose, ans, stem, col: ok ? "#3fb86a" : "#e25555", boost: 2.2 + (t < 6 ? 1 : t < 12 ? 0.5 : 0) }) || {};   // 빨리 맞힐수록 부스터가 길게
   // 보기마다 맞는 말(○)·틀린 말(✕) 표시 → 답 하나만이 아니라 보기 전체를 다시 보며 복습
   if (PLAY === "pop") [...$("pqOpts").children].forEach((bt, i) => { const o = pop.b.opts[i], tr = q.ok.includes(o); bt.disabled = true;
@@ -1297,7 +1329,7 @@ function answerPop(v) {
     bt.insertAdjacentHTML("beforeend", `<span class="mk ${tr ? "t" : "f"}">${tr ? "○" : "✕"}</span>`); });
   else { const inp = $("pqIn"); if (inp) { inp.disabled = true; inp.blur(); } const go = $("pqGo"); if (go) go.disabled = true; if (pop.tiles) [...$("pqTiles").children].forEach(b => b.disabled = true); }
   const msg = ok ? (res.review ? "⭐ 복습 성공! 무지개 부스터!" : "🔥 정답! 부스터!") + ` <span style="font-weight:600">+${res.coin || 0} 🪙</span>`
-    : (res.blocked ? "🛡️ 방패가 막았어요!" : "💦 아쉬워요") + (PLAY === "blank" ? ` · 내 답: ${esc(chose)} → 정답: <b>${esc(ans)}</b>` : ` · 정답: <b>${esc(ans)}</b>`);
+    : (res.blocked ? "🛡️ 방패가 막았어요!" : why === "skip" ? "🤔 괜찮아요! 정답을 봐 두어요" : why === "timeout" ? "⏰ 시간이 다 됐어요" : "💦 아쉬워요") + (PLAY === "blank" && !why ? ` · 내 답: ${esc(chose)} → 정답: <b>${esc(ans)}</b>` : ` · 정답: <b>${esc(ans)}</b>`);
   $("pqFb").className = "pq-fb " + (ok ? "ok" : "no");
   $("pqFb").innerHTML = `<button class="btn pq-next" id="pqNext">계속 ▶</button>${msg}${q.e ? `<div class="ex">💡 ${q.e}</div>` : ""}`;
   $("pqNext").onclick = () => closePop();
@@ -1429,6 +1461,22 @@ function openBadges() {
     `<div class="muted" style="font-size:.75rem;margin-top:4px">🟨 마스터 · 🟩 익힘</div>`;
   $("bGrid").innerHTML = allBadges().map(b => `<div class="bcard t${b.tier}"><span class="bi">${b.icon}<sup>${TIER[b.tier].i}</sup></span><b>${b.name}</b><small>${b.tier ? TIER[b.tier].n + " · " : ""}${b.text}</small><div class="bb"><i style="width:${b.pct}%"></i></div></div>`).join("");
 }
+// 쉬운 조작: 카트는 길 한가운데 선을 따라 저절로 가고, 옆으로는 3개 차선 중 하나에 맞춰 부드럽게 이동 (길 밖·벽에 닿지 않음)
+function easyDrive(r, dt, L, R) {
+  const W = ROAD_W / 3, cl = THREE.MathUtils.clamp;
+  if (r.laneT == null) r.laneT = cl(Math.round(r.lat / W), -1, 1) * W;
+  const dir = (R ? 1 : 0) - (L ? 1 : 0);   // ▶ = 오른쪽(+)
+  if (dir !== (r.lastDir || 0)) { r.lastDir = dir; r.repT = 0.6; if (dir) { const t = cl(r.laneT + dir * W, -W, W); if (t !== r.laneT) { r.laneT = t; Sound.click(); } } }
+  else if (dir) { r.repT -= dt; if (r.repT <= 0) { r.repT = 0.3; r.laneT = cl(r.laneT + dir * W, -W, W); } }   // 꾹 누르면 한 칸 더
+  const d = r.laneT - r.lat, vLat = cl(d * 7, -15, 15) * Math.min(1, r.speed / 6 + 0.35);
+  const nl = Math.abs(vLat * dt) >= Math.abs(d) ? r.laneT : r.lat + vLat * dt;
+  const t0 = TG[r.idx]; r.x += t0.x * r.speed * dt; r.z += t0.z * r.speed * dt;
+  r.idx = trackIndex(r);
+  const p = P[r.idx], t = TG[r.idx], rt = RT[r.idx], along = (r.x - p.x) * t.x + (r.z - p.z) * t.z;
+  r.x = p.x + t.x * along + rt.x * nl; r.z = p.z + t.z * along + rt.z * nl; r.lat = nl;
+  r.heading = Math.atan2(t.x, t.z) - Math.atan2(vLat, Math.max(r.speed, 5)) * 0.8;
+  r.steerVis = cl(-vLat / 8, -1, 1);
+}
 function updateRacer(r, dt) {
   if (r.done) { r.speed *= 0.97; }
   const maxS = MAX_SPEED * G().sp * (r.boost > 0 ? (r.star > 0 ? 1.6 : 1.45) : 1) * (r.slow > 0 ? 0.6 : 1) * (r.isPlayer ? 1 : r.pace * (r.remote ? 1 : G().ai));   // 저학년은 읽느라 문 앞에서 느려지는 만큼 컴퓨터 카트도 조금 느리게
@@ -1447,7 +1495,9 @@ function updateRacer(r, dt) {
     const cruise = auto && !pop.answered ? MAX_SPEED * G().sp * CRUISE : Infinity;   // 답하면 바로 부스터를 쓸 수 있게
     const cap = r.done ? 0 : Math.min(maxS * (offroad ? 0.55 : 1), readCap, cruise);
     if (B) r.speed = Math.max(0, r.speed - BRAKE * dt); else if (r.speed < cap) r.speed = Math.min(cap, r.speed + ACCEL * (r.boost > 0 ? 2.2 : 1) * dt); else r.speed = Math.max(cap, r.speed - 14 * dt);
-    const assist = auto ? 3 : G().assist, edge = ROAD_W / 2 - 1;
+    if (ctrlMode === "easy" || auto) easyDrive(r, dt, L, R);
+    else { r.laneT = null;
+    const assist = G().assist, edge = ROAD_W / 2 - 1;
     let steer = (L ? 1 : 0) - (R ? 1 : 0);
     if (assist > 0 && ((steer > 0 && r.lat < -edge) || (steer < 0 && r.lat > edge))) steer = 0;   // 도움 모드: 길 가장자리 밖으로는 꺾이지 않음
     r.heading += steer * STEER * dt * Math.min(1, r.speed / 8 + 0.2);
@@ -1464,6 +1514,7 @@ function updateRacer(r, dt) {
     r.lat = (r.x - p.x) * rt.x + (r.z - p.z) * rt.z;
     const lim = ROAD_W / 2 + 7;
     if (Math.abs(r.lat) > lim) { const c = Math.sign(r.lat) * lim; r.x -= rt.x * (r.lat - c); r.z -= rt.z * (r.lat - c); r.lat = c; r.speed = Math.max(Math.min(r.speed, 8), r.speed * (1 - 1.5 * dt)); r.wallHits = (r.wallHits || 0) + 1; if (r.speed > 6) { Sound.thump(); r.spark = 0.25; } }
+    }
   } else if (r.remote) {
     updateRemote(r, dt);
   } else {
@@ -1599,16 +1650,56 @@ function drawSpeed(dt) {
     sctx.lineWidth = rnd(1, 3); sctx.beginPath(); sctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); sctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); sctx.stroke(); }
 }
 
+// ───────────────── 멈춤 · 나가기 ─────────────────
+// 혼자 달릴 때는 게임을 멈추고, 친구·수업 방에서는 다른 사람이 계속 달리므로 멈추지 않고 메뉴만 보여 줌
+let paused = false;
+const inRace = () => state === "count" || state === "race" || state === "finish";
+function openPause() {
+  if (!inRace() || $("endScr").style.display !== "none") return false;
+  if (!mp.on) { paused = true; Speech.stop(); }
+  keys.clear(); Object.keys(touch).forEach(k => touch[k] = false);
+  $("pauseMsg").textContent = mp.on ? (mp.cls ? "수업 방에서 함께 달리는 중이라 게임은 멈추지 않아요." : "친구들과 함께 달리는 중이라 게임은 멈추지 않아요.") : "게임을 잠깐 멈췄어요.";
+  $("pauseBtns").innerHTML = `<button class="btn primary big" id="pzGo">▶ 계속 달리기</button>` +
+    (mp.on ? `<button class="btn big" id="pzOut">🚪 방 나가기</button>` : `<button class="btn big" id="pzAgain">🔁 처음부터 다시</button><button class="btn big" id="pzHome">🏠 처음 화면으로</button>`);
+  $("pzGo").onclick = closePause;
+  if (mp.on) $("pzOut").onclick = () => { closePause(); leaveMP(); };
+  else { $("pzAgain").onclick = () => { closePause(); startCountdown(); }; $("pzHome").onclick = () => { closePause(); toMenu(); }; }
+  $("pauseScr").style.display = "flex"; return true;
+}
+function closePause() { paused = false; $("pauseScr").style.display = "none"; }
+$("menuBtn").onclick = () => openPause();
+addEventListener("keydown", e => { if (e.key === "Escape") { if ($("pauseScr").style.display !== "none") closePause(); else openPause(); } });
+// 휴대폰·브라우저의 '뒤로'를 누르면 게임 밖으로 나가 버리지 않고, 게임 안에서 한 단계 뒤로
+let backArmed = false;
+function armBack() { if (backArmed) return; backArmed = true; history.pushState({ racer: 1 }, ""); }
+addEventListener("pointerdown", armBack, true); addEventListener("keydown", armBack, true);
+function handleBack() {
+  if ($("pauseScr").style.display !== "none") { closePause(); return true; }
+  if (inRace()) {
+    if ($("endScr").style.display !== "none") { if (mp.on) $("again").click(); else toMenu(); return true; }
+    return openPause();
+  }
+  if ($("mpScr").style.display !== "none") {
+    if (mp.on) { if (!mp.cls || confirm("수업 방에서 나갈까요?")) leaveMP(); }
+    else if (mp.phase === "connecting") mpFail("");
+    else { mp.err = ""; showStart(); }
+    return true;
+  }
+  if (["garageScr", "trackScr", "badgeScr", "setScr", "endScr"].some(id => $(id) && $(id).style.display !== "none")) { toMenu(); return true; }
+  return false;   // 시작 화면이면 원래대로 뒤로
+}
+addEventListener("popstate", () => { backArmed = false; if (handleBack()) armBack(); else history.back(); });
+
 // ───────────────── 흐름 ─────────────────
 function startCountdown() {
   if (!mp.on) raceGrade = myGrade; applyGradeUI();
   RULE = mp.on && mp.rules ? mp.rules : { play: myPlay, k: "auto", neg: "auto" }; PLAY = effPlay(RULE.play) ;   // 방(선생님·친구)에서는 방장이 정한 모드
-  closePop(); gates.forEach(clearGate);
+  closePop(); closePause(); gates.forEach(clearGate); setGateLabels();
   ["startScr", "garageScr", "trackScr", "endScr", "badgeScr", "mpScr"].forEach(id => $(id).style.display = "none"); garageOpen = false; look = Object.assign({}, prof.equip); applyLook(look); ["hudTL", "hudSpeed", "mini", "itemBox"].forEach(id => $(id).style.display = "");
   Sound.init(); resetRace(); state = "count"; countT = 3.2; lastCount = ""; ensureDaily(); misDoneRace = []; raceStreakNow = 0; raceOff = false; raceStartXP = prof.xp;
 }
 function finish() {
-  state = "finish"; crowd.hype = 1; Sound.finish(); Speech.stop(); closePop();
+  state = "finish"; crowd.hype = 1; Sound.finish(); Speech.stop(); closePop(); closePause();
   if (mp.on) { mp.rank = 1 + racers.filter(r => r !== me && r.done).length; mpMyState("result"); }
   const fx = me.x + Math.sin(me.heading) * 14, fz = me.z + Math.cos(me.heading) * 14;
   for (let i = 0; i < 180; i++) { const a = Math.random() * 6.28, sp = rnd(2, 8);
@@ -1684,15 +1775,20 @@ function modeHTML() {
     return `<button class="mode ${myPlay === id ? "on" : ""}" data-play="${id}" ${ok ? "" : "disabled"}><b>${m.i} ${m.n}</b><small>${ok ? m.d : id === "blank" ? "이 문제 세트에 빈칸 문항이 없어요" : "고르기 문항이 없어요"}</small></button>`; }).join("");
 }
 const PLAY_HELP = { lane: "달리면서 <b>정답이 적힌 차선</b>으로!", pop: "📝 문(문제)을 지나면 <b>문제 창</b>이 떠요. 푸는 동안 카트는 <b>저절로</b> 달려요!", blank: "✏️ 문(문제)을 지나면 <b>빈칸에 들어갈 답</b>을 적어요. 푸는 동안 카트는 <b>저절로</b> 달려요!" };
-function paintModes() { $("modeRow").innerHTML = modeHTML(); $("playHelp").innerHTML = PLAY_HELP[myPlay]; }
+const H_GATE = { lane: "위쪽 문제 카드를 보고, 문을 지날 때 <b>정답 색깔 차선</b>에 있으면 🔥<b>부스터</b>!", pop: "문(문제)을 지나면 <b>문제 창</b>이 떠요. 푸는 동안 카트는 저절로 달려요. 모르면 <b>🤔 모르겠어요</b>를 눌러도 돼요(정답을 보여 줘요).", blank: "문(문제)을 지나면 <b>빈칸에 들어갈 답</b>을 적어요. 푸는 동안 카트는 저절로 달려요. 모르면 <b>🤔 모르겠어요</b>를 눌러도 돼요." };
+const H_CTL = { easy: "카트는 <b>저절로 길을 따라</b> 달려요. <b>◀ ▶</b>를 한 번 누를 때마다 <b>차선이 한 칸</b>씩 옮겨져요(길 밖으로 나가지 않아요).", direct: "카트는 자동으로 앞으로 달려요. <b>◀ ▶로 핸들을 꺾어</b> 직접 운전해요(어려움)." };
+function paintModes() { $("modeRow").innerHTML = modeHTML(); $("playHelp").innerHTML = PLAY_HELP[myPlay];
+  $("ctrlRow").innerHTML = `<span>🕹️ 조작</span><button data-c="easy" class="${ctrlMode === "easy" ? "on" : ""}">쉬움 · 차선만 바꾸기</button><button data-c="direct" class="${ctrlMode === "direct" ? "on" : ""}">직접 운전</button>`;
+  $("hCtl").innerHTML = H_CTL[ctrlMode]; $("hGate").innerHTML = H_GATE[myPlay]; if (state === "intro") setGateLabels(myPlay); }
+$("ctrlRow").onclick = e => { const b = e.target.closest("[data-c]"); if (!b) return; ctrlMode = b.dataset.c; Store.save(NS + "ctrl", ctrlMode); paintModes(); Sound.click(); };
 $("modeRow").onclick = e => { const b = e.target.closest(".mode"); if (!b || b.disabled) return; myPlay = b.dataset.play; Store.save(NS + "play", myPlay); paintModes(); Sound.click(); };
 function showStart() {
   paintModes();
-  ["garageScr", "trackScr", "endScr", "badgeScr", "setScr"].forEach(id => $(id).style.display = "none"); garageOpen = false;
+  ["garageScr", "trackScr", "endScr", "badgeScr", "setScr", "mpScr", "pauseScr"].forEach(id => $(id).style.display = "none"); garageOpen = false;
   $("profBar").innerHTML = profHTML(); $("misBox").innerHTML = misHTML(); $("trackName").textContent = `· ${T.icon} ${T.name}` + (SET ? ` · 📚 ${SET_TITLE}` : ""); $("startScr").style.display = "flex";
 }
 function toMenu() {
-  Speech.stop(); state = "intro"; closePop(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
+  Speech.stop(); state = "intro"; closePop(); closePause(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
   look = Object.assign({}, prof.equip); applyLook(look); showStart();
 }
 // 내 차고
@@ -1800,6 +1896,7 @@ function mpSend(d, except) {
   else if (mp.hostConn && mp.hostConn.open) mp.hostConn.send(d);
 }
 function mpFail(msg) {
+  sessionStorage.removeItem("demo-racer:clsRoom");
   if (mp.peer) { try { mp.peer.destroy(); } catch (e) {} }
   mp.peer = null; mp.conns.clear(); mp.hostConn = null; mp.phase = "menu"; mp.err = msg; mpRender();
 }
@@ -1907,6 +2004,7 @@ function clientData(d, code, timer) {
     if (roomCfg(d, code)) return;
     sessionStorage.removeItem("demo-racer:retry");
     Object.assign(mp, { host: false, code, phase: "lobby", grade: d.grade, cls: !!d.cls, max: d.max || MP_MAX, lost: "", rules: d.rules || null }); enterMP(); mpRender(); Sound.click();
+    if (mp.cls) sessionStorage.setItem("demo-racer:clsRoom", code);   // 실수로 새로고침해도 같은 수업 방으로 다시 들어오게
     if (mp.cls) mpSend(bundle());
   } else if (d.t === "cfg") { if (state !== "intro" || !roomCfg(d, code)) { mp.grade = d.grade; if (d.rules) mp.rules = d.rules; if ($("mpScr").style.display !== "none") mpRender(); } }
   else if (d.t === "full") { mpFail(`방이 꽉 찼어요 (최대 ${d.max || MP_MAX}명)`); }
@@ -1982,6 +2080,7 @@ function enterMP() {
   aiList.forEach(r => { r.mesh.visible = false; const i = racers.indexOf(r); if (i >= 0) racers.splice(i, 1); });
 }
 function leaveMP(msg) {
+  sessionStorage.removeItem("demo-racer:clsRoom");
   const reload = !!MP_TRACK || MP_SET != null, peer = mp.peer;
   Object.assign(mp, { on: false, host: false, phase: "menu", peer: null, hostConn: null, code: "", players: [], err: msg || "", rn: 0, cls: false, bye: false, lost: "" }); mp.conns.clear();
   if (peer) { try { peer.destroy(); } catch (e) {} }   // mp.on을 먼저 끄고 끊어야 '끊김' 처리가 다시 불리지 않음
@@ -2024,7 +2123,7 @@ function mpMyState(st) {
   else mpSend({ t: "st", st });
 }
 function mpShowLobby() {
-  state = "intro"; closePop(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox", "endScr"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
+  state = "intro"; closePop(); closePause(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox", "endScr"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
   look = Object.assign({}, prof.equip); applyLook(look); $("mpScr").style.display = "flex"; mpMyState("lobby"); mpRender();
 }
 // 내 카트 상태를 1초에 15번 보냄
@@ -2102,6 +2201,7 @@ function step(dt) {
   }
   gates.forEach(g => { if (g.clearAt && raceTime >= g.clearAt) clearGate(g); });
   if (pop.open && pop.answered && raceTime >= pop.closeAt) closePop();
+  if (pop.open && !pop.answered && state === "race") { const k = (raceTime - pop.t0) / popLimit(), bar = $("pqT"); if (bar) bar.style.width = Math.max(0, 100 - k * 100) + "%"; if (k >= 1) answerPop(null, "timeout"); }
   if ((state === "count" || state === "race") && !me.done) { const ng = gates[me.nextGate % GATES_PER_LAP]; if (!ng.q && !(me.lap === LAPS - 1 && me.nextGate >= GATES_PER_LAP)) newQuestion(ng); }
   if (state === "race" || state === "finish") { raceTime += state === "race" ? dt : 0; racers.forEach(r => updateRacer(r, dt)); }
   else racers.forEach(r => updateRacer(r, 0));
@@ -2149,12 +2249,13 @@ function loop(now) {
   if (raw < 0.25 && document.visibilityState === "visible" && state === "race") {
     perfAcc += raw; if (++perfN >= 120) { if (perfAcc / perfN > 1 / 30 && quality > 0) lowerQuality(); perfAcc = perfN = 0; }
   }
-  if (!window.__pause) step(dt); draw(); requestAnimationFrame(loop);   // __pause: 시험·사진용 멈춤
+  $("menuBtn").style.display = inRace() ? "" : "none";
+  if (!window.__pause && !paused) step(dt); draw(); requestAnimationFrame(loop);   // __pause: 시험·사진용 멈춤
 }
 resetRace(); step(0); showStart();
-{ const j = sessionStorage.getItem("demo-racer:mpJoin") || (ROOM_Q.length === 4 ? ROOM_Q : ""); if (j) { sessionStorage.removeItem("demo-racer:mpJoin"); openMP(); mpJoin(j); } }
+{ const j = sessionStorage.getItem("demo-racer:mpJoin") || (ROOM_Q.length === 4 ? ROOM_Q : "") || sessionStorage.getItem("demo-racer:clsRoom") || ""; if (j) { sessionStorage.removeItem("demo-racer:mpJoin"); openMP(); mpJoin(j); } }
 requestAnimationFrame(loop);
-window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
+window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, SEG, get ctrlMode() { return ctrlMode; }, set ctrlMode(v) { ctrlMode = v; }, openPause, handleBack, get paused() { return paused; }, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
 </script>
 </body>
 </html>
