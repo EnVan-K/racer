@@ -2067,7 +2067,7 @@ async function mpJoin(code) {
 function clientData(d, code, timer) {
   if (d.t === "welcome") {
     clearTimeout(timer);
-    if (d.game === "raid") { mp.on = false; sessionStorage.removeItem("demo-racer:clsRoom"); try { mp.peer.destroy(); } catch (e) {} location.replace("raid-play.html?room=" + code); return; }   // 선생님이 연 방이 보스 레이드 → 레이드 학생 화면으로
+    if (d.game === "raid") { mp.on = false; sessionStorage.removeItem("demo-racer:clsRoom"); try { mp.peer.destroy(); } catch (e) {} location.replace("https://envan-k.github.io/raid/play.html?room=" + code); return; }   // 선생님이 연 방이 보스 레이드 → 레이드 학생 화면으로
     if (roomCfg(d, code)) return;
     sessionStorage.removeItem("demo-racer:retry");
     if (d.solo) {   // 각자 연습 방: 컴퓨터 카트와 혼자 달리고, 결과만 선생님께
