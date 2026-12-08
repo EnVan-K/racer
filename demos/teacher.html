@@ -53,7 +53,7 @@
 </head>
 <body>
 <div class="wrap">
-  <a href="../index.html" class="muted">← 처음으로</a> · <a href="racer.html" class="muted">🏁 정답 레이싱</a> · <a href="class.html" class="muted">🏫 수업 진행 화면</a>
+  <a href="../index.html" class="muted">← 처음으로</a> · <a href="racer.html?preview=1" class="muted">🏁 게임 미리 해 보기</a> · <a href="class.html" class="muted">🏫 수업 진행 화면</a>
   <h1>📚 선생님 문제 세트</h1>
   <p class="muted" style="margin:0">수업에 맞는 문제를 직접 만들어 <b>정답 레이싱</b>에서 쓰게 해요. 만든 세트는 이 컴퓨터(브라우저)에 저장돼요.</p>
   <div class="steps">
@@ -177,7 +177,7 @@ function bindEditor() {
       const room = LIM.n - s.qs.length; s.qs.push(...r.slice(0, room)); pasteOpen = false; save(true); renderEditor();
       toast(`${Math.min(room, r.length)}문제를 넣었어요${r.filter(q => check(q)).length ? " · 빨간 칸을 확인해 주세요" : ""}`); };
   }
-  $("race").onclick = () => { save(true); location.href = "racer.html?set=" + encodeURIComponent(s.id); };   // 레이싱은 별명마다 고른 세트를 따로 기억 → 주소로 알려 줌
+  $("race").onclick = () => { save(true); location.href = "racer.html?preview=1&set=" + encodeURIComponent(s.id); };   // 레이싱은 별명마다 고른 세트를 따로 기억 → 주소로 알려 줌
   $("exportBtn").onclick = () => exportSet(s);
   $("copyBtn").onclick = () => { const c = JSON.parse(JSON.stringify(s)); c.id = uid(); c.title = (s.title || "세트") + " (복사)"; delete c.from; c.qs = c.qs.map(q => Object.assign(asQ(q), { id: uid() })); sets.unshift(c); cur = c.id; save(true); renderEditor(); toast("복사본을 만들었어요"); };
   $("delSet").onclick = () => { if (!confirm(`「${s.title || "제목 없음"}」 세트를 지울까요? 되돌릴 수 없어요.\n(필요하면 먼저 파일로 내보내 두세요)`)) return;

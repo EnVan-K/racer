@@ -64,6 +64,10 @@
   .pq-time { height: 6px; border-radius: 9px; background: #e6ebf3; margin: 2px 0 8px; overflow: hidden; } .pq-time i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #3fb86a, #f2a024); }
   .pq-bot { display: flex; justify-content: flex-end; margin-top: 8px; }
   .pq-skip { font: inherit; font-weight: 800; font-size: .92rem; border: 2px solid #d9dee8; background: #fff; color: #5b6475; border-radius: 12px; padding: 7px 14px; cursor: pointer; }
+  #restTag { top: 12px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.94); color: #1f2430; font-weight: 800; border-radius: 99px; padding: 8px 16px; box-shadow: 0 4px 14px rgba(0,0,0,.2); display: none; white-space: nowrap; }
+  .lockBox { background: var(--soft); border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; }
+  .lockBox p { margin: 4px 0; } .lockBox .lkInfo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 800; }
+  .lockBox .lkInfo .btn { margin-left: auto; }
   .ctrlRow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; font-weight: 800; font-size: .9rem; }
   .ctrlRow button { font: inherit; font-weight: 800; font-size: .88rem; border: 2px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 6px 12px; cursor: pointer; }
   .ctrlRow button.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
@@ -184,6 +188,7 @@
 </div>
 <div class="ov" id="flash"></div>
 <div class="ov" id="popQ"></div>
+<div class="ov" id="restTag"></div>
 <canvas class="ov" id="mini" width="300" height="300" style="display:none"></canvas>
 <div class="screen" id="pauseScr" style="display:none;z-index:45"><div class="box"><h1 style="margin:0 0 6px">⏸ 잠깐!</h1><p class="muted" id="pauseMsg" style="margin:0"></p><div class="pbtns" id="pauseBtns"></div></div></div>
 <div class="ov" id="touch"><button class="tb" id="tL">◀</button><button class="tb" id="tR">▶</button><button class="tb" id="tB">브레이크</button><button class="tb empty" id="tI">🎁</button></div>
@@ -196,6 +201,7 @@
   <div id="misBox"></div>
   <h1 style="font-size:1.6rem">🏁 정답 레이싱 <span class="muted" style="font-size:1rem" id="trackName"></span></h1>
   <p style="margin:4px 0 12px"><span id="playHelp">달리면서 <b>정답이 적힌 차선</b>으로!</span> 맞힐수록 🪙<b>코인</b>과 <b>면허 경험치</b>가 쌓여요. <b>2번 연속 정답</b>이면 🎁아이템, 틀렸던 문제를 다시 맞히면 ⭐<b>무지개 부스터</b>!</p>
+  <div id="roomRow"></div>
   <div class="modes" id="modeRow"></div>
   <div class="ctrlRow" id="ctrlRow"></div>
   <div class="menu"><button class="btn primary big" id="goBtn">🏁 혼자 출발!</button><button class="btn primary big" id="mpBtn" style="background:#3fb86a;border-color:#3fb86a">👫 친구와 달리기</button><button class="btn big" id="setBtn">📚 문제</button><button class="btn big" id="garageBtn">🔧 차고</button><button class="btn big" id="trackBtn">🗺️ 트랙</button><button class="btn big" id="badgeBtn">🏆 배지</button></div>
@@ -211,7 +217,7 @@
     <li>📅 <b>오늘의 미션</b> 3개를 끝내면 보너스 코인 · 🏆 <b>배지</b>: 과목별로 문제를 익히면 박사 배지, 복습왕·퍼펙트·꾸준왕 배지도 있어요</li>
     <li>코인으로 <b>내 차고</b>에서 카트를 꾸미고, 면허 등급이 오르면 <b>새 트랙</b>이 열려요.</li>
   </ul></details>
-  <p class="muted" style="margin-bottom:0;font-size:.8rem">※ 컴퓨터가 느리면 화질을 자동으로 낮춰요. <a href="../index.html">작업 기록</a></p>
+  <p class="muted" style="margin-bottom:0;font-size:.8rem">※ 컴퓨터가 느리면 화질을 자동으로 낮춰요.</p>
 </div></div>
 <div class="screen clear" id="garageScr" style="display:none"><div class="box gbox">
   <div class="ghead"><b>🔧 내 차고</b><span>🪙 <b id="gCoins">0</b></span></div>
@@ -239,7 +245,7 @@
   <div class="tlist" id="tList"></div>
   <button class="btn" id="tBack">← 돌아가기</button>
 </div></div>
-<div class="screen" id="mpScr" style="display:none"><div class="box"><h2 style="margin:0">👫 친구와 함께 달리기</h2><div id="mpBody"></div></div></div>
+<div class="screen" id="mpScr" style="display:none"><div class="box"><h2 style="margin:0">👫 함께 달리기 방</h2><div id="mpBody"></div></div></div>
 <div class="screen" id="endScr" style="display:none"><div class="box" id="endBox"></div></div>
 
 <script src="questions.js"></script>
@@ -265,7 +271,10 @@ const NS = PLAYER.ns;
 // 주소에 붙은 값: ?room=1234 (선생님 QR로 수업 방 바로 들어가기), ?set=세트ID (선생님 문제 화면의 '이 세트로 레이싱')
 const URLQ = new URLSearchParams(location.search), ROOM_Q = (URLQ.get("room") || "").replace(/\D/g, "").slice(0, 4);
 if (URLQ.get("set")) Store.save(NS + "set", URLQ.get("set").slice(0, 40));
-if (URLQ.has("room") || URLQ.has("set")) history.replaceState(null, "", location.pathname);
+// 학생은 선생님이 연 방(QR·방 번호)으로만 달릴 수 있음. 선생님은 진행 화면의 '미리 해 보기'(?preview)로 모든 기능을 써 봄
+if (URLQ.has("preview")) sessionStorage.setItem("demo-racer:preview", "1");
+const PREVIEW = sessionStorage.getItem("demo-racer:preview") === "1";
+if (URLQ.has("room") || URLQ.has("set") || URLQ.has("preview")) history.replaceState(null, "", location.pathname);
 // 문제: 기본 문제은행 또는 선생님 문제 세트(teacher.html에서 만들어 이 브라우저에 저장)
 const SETS = Store.load("edu:sets", []);
 const MP_TRACK = sessionStorage.getItem("demo-racer:mpTrack"); sessionStorage.removeItem("demo-racer:mpTrack");
@@ -288,7 +297,9 @@ const PLAYS = { lane: { i: "🛣️", n: "차선", d: "정답 차선으로 달�
 const nKind = { pick: engine.bank.filter(q => q.kind !== "blank").length, blank: engine.bank.filter(q => q.kind === "blank").length };
 const playOK = p => p === "blank" ? nKind.blank > 0 : nKind.pick > 0;
 let myPlay = Store.load(NS + "play", "lane"); if (!PLAYS[myPlay] || !playOK(myPlay)) myPlay = playOK("lane") ? "lane" : "blank";
-let RULE = { play: myPlay, k: "auto", neg: "auto" }, PLAY = myPlay;
+let RULE = { play: myPlay, k: "auto", neg: "auto", gap: 10 }, PLAY = myPlay;
+// 문제 간격(초): 차선 = 문제 카드가 보이고 문에 닿기까지 최소 시간, 팝업 = 문제 창이 닫히고 다음 창이 뜨기까지 최소 시간 (모자라면 카트가 천천히 감)
+const GAP = () => Math.max(5, Math.min(30, +RULE.gap || 10));
 // 조작: 쉬움(기본) = 카트가 길을 따라 저절로 달리고 ◀ ▶ 한 번에 차선 한 칸 / 직접 = 핸들을 꺾어 운전
 let ctrlMode = Store.load(NS + "ctrl", "easy") === "direct" ? "direct" : "easy";
 const effPlay = p => playOK(p) ? p : (p === "blank" ? "pop" : "blank");   // 그 모드에 쓸 문항이 없으면 다른 모드로
@@ -839,8 +850,9 @@ function newQuestion(g) {
   Object.assign(g, { q, b, stem: b.stem, neg: b.neg, opts, correct: opts.indexOf(b.ans), reveal: 0, hint: -1, draw: ++drawSeq, shownAt: null, clearAt: 0 });
   g.panels.forEach((p, l) => { const o = opts[l]; setPanel(p, o == null ? "✕" : q.c[o], o == null ? "#9aa1ad" : LANE_COL[l]); g.floors[l].material.opacity = o == null ? 0.15 : 1; });
 }
+function restGate(g) { clearGate(g); g.rest = true; g.panels.forEach(p => setPanel(p, "☕", "#5f8f6e")); }
 function clearGate(g) {
-  Object.assign(g, { q: null, opts: null, correct: -1, hint: -1, reveal: 0, shownAt: null, clearAt: 0 });
+  Object.assign(g, { rest: false, q: null, opts: null, correct: -1, hint: -1, reveal: 0, shownAt: null, clearAt: 0 });
   g.panels.forEach(p => setPanel(p, "?", "#4a5060")); g.floors.forEach(f => f.material.opacity = 0.25);
 }
 // 문제를 읽는 데 필요한 시간(초): 학년별 읽기 속도, 읽어주기를 켜면 말하는 시간도
@@ -1224,6 +1236,7 @@ function crossed(prev, cur, target) { // prev→cur 사이(앞 방향)에 target
   const d = wrap(cur - prev); if (d > N / 2) return false; return wrap(target - prev) > 0 && wrap(target - prev) <= d;
 }
 function onGate(r, g) {
+  if (r.isPlayer && g.rest) { clearGate(g); return; }   // 쉬어 가는 문
   if (r.isPlayer && !g.q) return;
   if (PLAY !== "lane") {   // 팝업 모드: 내 카트는 팝업을 열고, 컴퓨터 카트는 잠깐 '생각'하며 천천히 달린 뒤 결과
     if (!r.isPlayer) { r.think = raceTime + rnd(2, 5) * (raceGrade <= 2 ? 1.4 : 1) * (PLAY === "blank" ? 1.3 : 1); r.pendOk = Math.random() < r.skill; return; }
@@ -1268,7 +1281,7 @@ let shake = 0;
 // ───────────────── 문제 팝업 (📝 고르기 · ✏️ 빈칸 채우기) ─────────────────
 // 문을 지나면 화면 아래쪽에 문제가 뜨고, 푸는 동안 카트는 길을 따라 저절로 천천히 달림(모두 같은 속도). 답하면 바로 부스터·느려짐
 const CRUISE = 0.62;
-const pop = { open: false, answered: false, g: null, q: null, b: null, t0: 0, closeAt: 0, hint: false, typed: "", tiles: null };
+const pop = { open: false, answered: false, g: null, q: null, b: null, t0: 0, closeAt: 0, hint: false, typed: "", tiles: null, restUntil: 0 };
 function openPop(g) {
   Object.assign(pop, { open: true, answered: false, g, q: g.q, b: g.b, t0: raceTime, closeAt: 0, hint: false, typed: "", tiles: null });
   document.body.classList.add("popping"); keys.clear(); Object.keys(touch).forEach(k => touch[k] = false);
@@ -1338,6 +1351,7 @@ function answerPop(v, why) {
 }
 function closePop() {
   if (!pop.open) return;
+  if (state === "race") pop.restUntil = raceTime + GAP();
   const g = pop.g; pop.open = false; pop.answered = false; pop.q = null; document.body.classList.remove("popping"); $("popQ").innerHTML = "";
   if (g) clearGate(g); if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -1490,7 +1504,12 @@ function updateRacer(r, dt) {
     if (state === "race" && Math.abs(r.lat) > ROAD_W / 2 + 1.6) raceOff = true;
     // 문제를 다 읽기 전에 문에 닿지 않게: 문 150m 앞부터 필요한 만큼만 속도를 낮춤
     let readCap = Infinity; const ng = gates[r.nextGate % GATES_PER_LAP];
-    if (PLAY === "lane" && state === "race" && !r.done && ng.q && ng.shownAt != null) { const left = readNeed(ng) - (raceTime - ng.shownAt), dist = wrap(ng.idx - r.idx) * SEG; if (left > 0 && dist < 150) readCap = Math.max(5, dist / left); }
+    if (PLAY === "lane" && state === "race" && !r.done && ng.q && ng.shownAt != null) { const left = Math.max(readNeed(ng), GAP()) - (raceTime - ng.shownAt), dist = wrap(ng.idx - r.idx) * SEG; if (left > 0 && dist < 260) readCap = Math.max(5, dist / left); }
+    // 팝업 모드: 문제 창이 닫힌 뒤 '문제 간격'이 지나기 전에는 다음 문에 닿지 않게 천천히
+    r.restLeft = 0;
+    if (PLAY !== "lane" && state === "race" && !r.done && !pop.open && ng.q && raceTime < pop.restUntil) { const left = pop.restUntil - raceTime, c = wrap(ng.idx - r.idx) * SEG / left;
+      if (c < MAX_SPEED * G().sp * 0.5) restGate(ng);   // 너무 느리게 가야 하면 이 문은 '쉬어 가는 문'으로 (보통 속도로 지나감)
+      else if (c < readCap) { readCap = c; r.restLeft = left; } }
     r.reading = readCap < maxS;
     const cruise = auto && !pop.answered ? MAX_SPEED * G().sp * CRUISE : Infinity;   // 답하면 바로 부스터를 쓸 수 있게
     const cap = r.done ? 0 : Math.min(maxS * (offroad ? 0.55 : 1), readCap, cruise);
@@ -1622,6 +1641,9 @@ function hud() {
   const dist = wrap(g.idx - me.idx) * SEG;
   const showQ = PLAY === "lane" && me.lap >= 0 && !me.done && g.q && dist < 260;
   $("qcard").style.display = showQ ? "block" : "none";
+  const restG = PLAY !== "lane" && state === "race" && !me.done && g.rest, rest = restG || (PLAY !== "lane" && state === "race" && me.restLeft > 0 && me.speed < MAX_SPEED * G().sp * 0.97);
+  $("restTag").style.display = rest ? "block" : "none";
+  if (rest) $("restTag").textContent = restG ? "☕ 이번 문은 쉬어 가요" : `☕ 쉬는 시간 · 다음 문제까지 ${Math.ceil(me.restLeft)}초`;
   if (showQ) {
     const lane = me.lat < -ROAD_W / 6 ? 0 : me.lat > ROAD_W / 6 ? 2 : 1;
     $("qnum").textContent = `문제 ${log.length + 1} · ${g.q.s}${g.opts.filter(o => o != null).length === 2 ? " · 2지선다" : ""}`;
@@ -1692,15 +1714,18 @@ addEventListener("popstate", () => { backArmed = false; if (handleBack()) armBac
 
 // ───────────────── 흐름 ─────────────────
 function startCountdown() {
-  if (!mp.on) raceGrade = myGrade; applyGradeUI();
-  RULE = mp.on && mp.rules ? mp.rules : { play: myPlay, k: "auto", neg: "auto" }; PLAY = effPlay(RULE.play) ;   // 방(선생님·친구)에서는 방장이 정한 모드
-  closePop(); closePause(); gates.forEach(clearGate); setGateLabels();
+  if (!mp.on) raceGrade = mp.solo && mp.grade ? mp.grade : myGrade; applyGradeUI();
+  RULE = (mp.on || mp.solo) && mp.rules ? mp.rules : { play: myPlay, k: "auto", neg: "auto", gap: 10 }; PLAY = effPlay(RULE.play);   // 방(선생님·친구)에서는 방장이 정한 모드
+  closePop(); closePause(); gates.forEach(clearGate); setGateLabels(); pop.restUntil = 0; $("restTag").style.display = "none";
   ["startScr", "garageScr", "trackScr", "endScr", "badgeScr", "mpScr"].forEach(id => $(id).style.display = "none"); garageOpen = false; look = Object.assign({}, prof.equip); applyLook(look); ["hudTL", "hudSpeed", "mini", "itemBox"].forEach(id => $(id).style.display = "");
   Sound.init(); resetRace(); state = "count"; countT = 3.2; lastCount = ""; ensureDaily(); misDoneRace = []; raceStreakNow = 0; raceOff = false; raceStartXP = prof.xp;
+  if (mp.solo) mpMyState("race");
 }
 function finish() {
   state = "finish"; crowd.hype = 1; Sound.finish(); Speech.stop(); closePop(); closePause();
   if (mp.on) { mp.rank = 1 + racers.filter(r => r !== me && r.done).length; mpMyState("result"); }
+  if (mp.solo) mpMyState("result");
+  $("restTag").style.display = "none";
   const fx = me.x + Math.sin(me.heading) * 14, fz = me.z + Math.cos(me.heading) * 14;
   for (let i = 0; i < 180; i++) { const a = Math.random() * 6.28, sp = rnd(2, 8);
     emit(fx + rnd(-6, 6), rnd(5, 11), fz + rnd(-6, 6), Math.cos(a) * sp, rnd(2, 8), Math.sin(a) * sp, rnd(1.8, 3), rnd(0.18, 0.3), ["#ff5a4e", "#ffd54a", "#2f8cf0", "#3fb86a", "#ec4f8a", "#ffffff"][i % 6], { grav: 4 }); }
@@ -1742,9 +1767,9 @@ function finish() {
       ${mp.on ? `<div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn primary big grow" id="again">👫 방으로 돌아가기</button><button class="btn big" id="mpOut">🚪 방 나가기</button></div>`
         : `<div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn primary big grow" id="again">🔁 다시 달리기</button><button class="btn big" id="toGarage">🔧 내 차고</button><button class="btn big" id="toBadge">🏆 배지</button><button class="btn big" id="toMenu">🏠 처음</button></div>`}`;
     $("endScr").style.display = "flex";
-    if (mp.on) { $("again").onclick = () => mp.bye ? leaveMP("선생님이 수업 방을 닫았어요") : mp.lost ? classRejoin(mp.code) : mpShowLobby(); $("mpOut").onclick = () => leaveMP(); }
+    if (mp.on) { $("again").onclick = () => mp.bye ? leaveMP("선생님이 수업 방을 닫았어요") : mp.lost || mp.needRe ? classRejoin(mp.code) : mpShowLobby(); $("mpOut").onclick = () => leaveMP(); }
     else {
-      $("again").onclick = () => { $("endScr").style.display = "none"; startCountdown(); };
+      $("again").onclick = () => { if (soloCheck()) return; $("endScr").style.display = "none"; startCountdown(); };
       $("toGarage").onclick = () => { toMenu(); openGarage(); };
       $("toMenu").onclick = toMenu;
       $("toBadge").onclick = () => { toMenu(); openBadges(); };
@@ -1786,8 +1811,43 @@ function showStart() {
   paintModes();
   ["garageScr", "trackScr", "endScr", "badgeScr", "setScr", "mpScr", "pauseScr"].forEach(id => $(id).style.display = "none"); garageOpen = false;
   $("profBar").innerHTML = profHTML(); $("misBox").innerHTML = misHTML(); $("trackName").textContent = `· ${T.icon} ${T.name}` + (SET ? ` · 📚 ${SET_TITLE}` : ""); $("startScr").style.display = "flex";
+  paintAccess();
+}
+// 선생님 미리 보기 = 모든 기능 · 각자 연습 방 = 혼자 출발만(규칙은 선생님) · 그 밖 = 방 번호 넣기만
+function paintAccess() {
+  const free = PREVIEW && !mp.solo, solo = mp.solo, locked = !free && !solo;
+  $("modeRow").style.display = free ? "" : "none";
+  $("goBtn").style.display = locked ? "none" : "";
+  $("goBtn").textContent = solo ? "🏁 연습 출발!" : "🏁 혼자 출발!";
+  ["mpBtn", "setBtn", "trackBtn"].forEach(id => $(id).style.display = free ? "" : "none");
+  const rr = $("roomRow"), box = $("startScr").firstElementChild;
+  if (locked) box.insertBefore(rr, box.firstChild); else box.insertBefore(rr, $("modeRow"));   // 잠긴 화면은 방 번호 칸을 맨 위에
+  if (free) { rr.innerHTML = `<div class="lockBox" style="padding:8px 12px"><b>👀 선생님 미리 보기</b> <span class="muted">— 학생은 선생님 방(QR)으로만 들어와요</span></div>`; return; }
+  if (solo) {
+    const gap = (mp.rules && +mp.rules.gap) || 10;
+    rr.innerHTML = `<div class="lockBox"><div class="lkInfo">🏫 선생님 연습 방 ${mp.code}<button class="btn" id="soloOut">🚪 나가기</button></div>
+      <p class="muted">🎒 ${mp.grade || myGrade}학년 · ${roomPlayTxt()} · ⏱️ 문제 간격 ${gap}초 · 컴퓨터 카트와 달려요. 결과는 선생님께 전해져요.${mp.lost ? " · 📡 연결이 끊겨 다시 연결해요" : ""}</p></div>`;
+    $("playHelp").innerHTML = PLAY_HELP[effPlay((mp.rules && mp.rules.play) || "lane")]; $("hGate").innerHTML = H_GATE[effPlay((mp.rules && mp.rules.play) || "lane")];
+    $("soloOut").onclick = () => { if (confirm("연습 방에서 나갈까요?")) leaveMP(); };
+    return;
+  }
+  $("playHelp").innerHTML = "선생님 방에 들어가면 <b>선생님이 고른 방식</b>으로 달려요.";
+  rr.innerHTML = `<div class="lockBox"><b style="font-size:1.1rem">🏫 선생님 방에 들어가요</b>
+    <p class="muted">선생님이 보여 주는 <b>QR 코드</b>를 찍거나, <b>방 번호 4자리</b>를 적어요.</p>
+    <div class="mprow"><input class="mpin" id="lkCode" inputmode="numeric" maxlength="4" placeholder="방 번호" style="font-size:1.4rem;letter-spacing:4px;text-align:center;max-width:180px"><button class="btn primary big" id="lkJoin">🚪 들어가기</button></div></div>`;
+  $("lkJoin").onclick = () => { const c = $("lkCode").value.replace(/\D/g, ""); if (c.length !== 4) { $("lkCode").focus(); Game.toast("방 번호 4자리를 적어 주세요"); return; } openMP(); mpJoin(c); };
+  $("lkCode").onkeydown = e => { if (e.key === "Enter") $("lkJoin").click(); };
+}
+// 각자 연습 방: 선생님이 방을 닫았거나 · 연결이 끊겼거나 · 방식을 바꿨으면 처음 화면 대신 그 처리 → true
+function soloCheck() {
+  if (!mp.solo) return false;
+  if (mp.bye) { leaveMP("선생님이 연습 방을 닫았어요"); return true; }
+  if (mp.lost || mp.needRe) { classRejoin(mp.code); return true; }
+  return false;
 }
 function toMenu() {
+  if (soloCheck()) return;
+  if (mp.solo) mpMyState("lobby");
   Speech.stop(); state = "intro"; closePop(); closePause(); resetRace(); ["hudTL", "hudSpeed", "mini", "qcard", "itemBox"].forEach(id => $(id).style.display = "none"); $("flash").classList.remove("show");
   look = Object.assign({}, prof.equip); applyLook(look); showStart();
 }
@@ -1907,14 +1967,14 @@ function openMP() {
 function mpRender() {
   const b = $("mpBody"); if (!b) return;
   if (mp.phase === "menu") {
-    b.innerHTML = `<p class="muted" style="margin:4px 0 10px">같은 <b>방 번호</b>로 들어오면 최대 ${MP_MAX}명이 함께 달려요. 같은 문을 지나지만 <b>문제는 각자 자기 복습 노트에 맞춰</b> 나와요. (컴퓨터 카트는 빠져요)</p>
+    b.innerHTML = `<p class="muted" style="margin:4px 0 10px">${PREVIEW ? `같은 <b>방 번호</b>로 들어오면 최대 ${MP_MAX}명이 함께 달려요. 같은 문을 지나지만 <b>문제는 각자 자기 복습 노트에 맞춰</b> 나와요. (컴퓨터 카트는 빠져요)` : `선생님이 알려 준 <b>방 번호 4자리</b>를 적어요.`}</p>
       <div class="who" style="background:var(--soft);border-radius:12px;padding:8px 10px"><span class="em">${PLAYER.emoji}</span><span class="nm">${PLAYER.nick}</span><span class="muted" style="font-weight:600">· 이 별명으로 들어가요</span></div>
       ${mp.err ? `<div class="mperr">⚠️ ${esc(mp.err)}</div>` : ""}
-      <div class="mprow"><button class="btn primary big grow" id="mpHost">🏠 방 만들기</button></div>
+      ${PREVIEW ? `<div class="mprow"><button class="btn primary big grow" id="mpHost">🏠 방 만들기</button></div>` : ""}
       <div class="mprow"><input class="mpin" id="mpCode" inputmode="numeric" maxlength="4" placeholder="방 번호 4자리"><button class="btn big" id="mpJoin">🚪 들어가기</button></div>
-      <p class="muted" style="font-size:.8rem;margin:6px 0">트랙과 문제는 <b>방장의 것</b>으로 달려요 (지금: ${T.icon} ${T.name} · ${SET ? `📚 ${SET_TITLE}` : "📘 기본 문제"}). <b>선생님이 방을 만들면</b> 선생님 문제 세트가 학생들에게 전달돼요. 인터넷이 연결되어 있어야 해요.</p>
+      <p class="muted" style="font-size:.8rem;margin:6px 0;${PREVIEW ? "" : "display:none"}">트랙과 문제는 <b>방장의 것</b>으로 달려요 (지금: ${T.icon} ${T.name} · ${SET ? `📚 ${SET_TITLE}` : "📘 기본 문제"}). <b>선생님이 방을 만들면</b> 선생님 문제 세트가 학생들에게 전달돼요. 인터넷이 연결되어 있어야 해요.</p>
       <button class="btn" id="mpBack">← 돌아가기</button>`;
-    $("mpHost").onclick = () => mpHost();
+    if ($("mpHost")) $("mpHost").onclick = () => mpHost();
     $("mpJoin").onclick = () => { const c = $("mpCode").value.replace(/\D/g, ""); if (c.length !== 4) { mp.err = "방 번호 4자리를 적어 주세요"; mpRender(); return; } mpJoin(c); };
     $("mpCode").onkeydown = e => { if (e.key === "Enter") $("mpJoin").click(); };
     $("mpBack").onclick = () => { mp.err = ""; showStart(); };
@@ -1925,7 +1985,7 @@ function mpRender() {
     const n = mp.players.length;
     b.innerHTML = `<div class="rcode">🏫 수업 방<b>${mp.code}</b>선생님 방에 들어왔어요!</div>
       <div class="who" style="background:var(--soft);border-radius:12px;padding:8px 10px"><span class="em">${PLAYER.emoji}</span><span class="nm">${PLAYER.nick}</span></div>
-      <div class="muted" style="font-weight:700;margin:6px 0">🎒 ${mp.grade || "?"}학년 기준 · ${T.icon} ${T.name} · ${SET ? `📚 ${SET_TITLE}` : "📘 기본 문제"} · ${roomPlayTxt()} · 👥 ${n}명 모였어요</div>
+      <div class="muted" style="font-weight:700;margin:6px 0">🎒 ${mp.grade || "?"}학년 기준 · ${T.icon} ${T.name} · ${SET ? `📚 ${SET_TITLE}` : "📘 기본 문제"} · ${roomPlayTxt()} · ⏱️ 문제 간격 ${(mp.rules && +mp.rules.gap) || 10}초 · 👥 ${n}명 모였어요</div>
       <div class="plist cls">${mp.players.map(p => { const c = lookCol(p.look || {}); return `<div class="prow${p.id === mp.myId ? " me" : ""}"><i style="background:${c.body};border-color:${c.helmet}"></i>${esc(p.name)}<small>${p.g ? p.g + "모둠" : ""}</small></div>`; }).join("")}</div>
       <p style="font-weight:800;text-align:center;font-size:1.1rem;margin:10px 0">${mp.sitOut ? "📣 이번 판은 다른 모둠 차례예요. 화면을 보며 응원해요!" : "선생님이 출발하면 시작해요 🚦"}</p>
       <div class="mprow"><button class="btn grow" id="mpLeave">🚪 방 나가기</button></div>`;
@@ -1991,10 +2051,10 @@ async function mpJoin(code) {
     const conn = mp.hostConn = peer.connect(MP_PREFIX + code, { reliable: true });
     conn.on("open", () => conn.send({ t: "hello", name: myName(), look: prof.equip, pid: PLAYER.id, grade: myGrade, emoji: PLAYER.emoji }));
     conn.on("data", d => clientData(d, code, timer));
-    conn.on("close", () => { if (mp.on) mpLost("방장이 방을 닫았거나 연결이 끊겼어요"); });
+    conn.on("close", () => { if (mp.on || mp.solo) mpLost("방장이 방을 닫았거나 연결이 끊겼어요"); });
   });
   peer.on("error", e => { clearTimeout(timer);
-    if (mp.on) return mpLost("연결이 끊겼어요");
+    if (mp.on || mp.solo) return mpLost("연결이 끊겼어요");
     if (sessionStorage.getItem("demo-racer:retry") && mp.phase === "connecting") return classRejoin(code);
     mpFail(e.type === "peer-unavailable" ? `${code}번 방을 찾지 못했어요. 번호를 확인해 주세요` : "연결하지 못했어요 (인터넷·학교 방화벽 확인)"); });
 }
@@ -2003,10 +2063,19 @@ function clientData(d, code, timer) {
     clearTimeout(timer);
     if (roomCfg(d, code)) return;
     sessionStorage.removeItem("demo-racer:retry");
+    if (d.solo) {   // 각자 연습 방: 컴퓨터 카트와 혼자 달리고, 결과만 선생님께
+      Object.assign(mp, { host: false, code, phase: "solo", grade: d.grade, cls: true, solo: true, max: d.max || MP_MAX, lost: "", needRe: false, rules: d.rules || null });
+      sessionStorage.setItem("demo-racer:clsRoom", code); mpSend(bundle()); Sound.click();
+      if (state === "intro") showStart();
+      return;
+    }
     Object.assign(mp, { host: false, code, phase: "lobby", grade: d.grade, cls: !!d.cls, max: d.max || MP_MAX, lost: "", rules: d.rules || null }); enterMP(); mpRender(); Sound.click();
     if (mp.cls) sessionStorage.setItem("demo-racer:clsRoom", code);   // 실수로 새로고침해도 같은 수업 방으로 다시 들어오게
     if (mp.cls) mpSend(bundle());
-  } else if (d.t === "cfg") { if (state !== "intro" || !roomCfg(d, code)) { mp.grade = d.grade; if (d.rules) mp.rules = d.rules; if ($("mpScr").style.display !== "none") mpRender(); } }
+  } else if (d.t === "cfg") {
+    if (!!d.solo !== !!mp.solo) { mp.needRe = true; if (state === "intro") classRejoin(code); return; }   // 선생님이 '함께 ↔ 각자 연습'을 바꿈 → 다시 들어감
+    if (mp.solo) { if (state !== "intro" || !roomCfg(d, code)) { mp.grade = d.grade; if (d.rules) mp.rules = d.rules; if (state === "intro" && $("startScr").style.display !== "none") showStart(); } return; }
+    if (state !== "intro" || !roomCfg(d, code)) { mp.grade = d.grade; if (d.rules) mp.rules = d.rules; if ($("mpScr").style.display !== "none") mpRender(); } }
   else if (d.t === "full") { mpFail(`방이 꽉 찼어요 (최대 ${d.max || MP_MAX}명)`); }
   else if (d.t === "lobby") { mp.players = d.players; if (!mp.cls) for (const id of [...remotes.keys()]) if (!d.players.some(p => p.id === id)) removeRemote(id); if ($("mpScr").style.display !== "none") mpRender(); }
   else if (d.t === "start") { if (d.rules) mp.rules = d.rules; mpStartRace(d.rn, d.players, d.grade); }
@@ -2014,7 +2083,7 @@ function clientData(d, code, timer) {
   else if (d.t === "s") applyState(d);
   else if (d.t === "snap") applySnap(d);
   else if (d.t === "end") classEnd(d.rn);
-  else if (d.t === "bye") { mp.bye = true; if (state === "intro") leaveMP("선생님이 수업 방을 닫았어요"); }   // 달리는 중이면 이번 판은 끝까지
+  else if (d.t === "bye") { mp.bye = true; if (state === "intro") leaveMP(mp.solo ? "선생님이 연습 방을 닫았어요" : "선생님이 수업 방을 닫았어요"); }   // 달리는 중이면 이번 판은 끝까지
 }
 // 방장(선생님)과 트랙·문제가 다르면 그것으로 바꿔서 다시 들어감 → true
 function roomCfg(d, code) {
@@ -2029,7 +2098,7 @@ function roomCfg(d, code) {
 }
 function mpLost(msg) {
   if (mp.bye) { if (state === "intro") leaveMP("선생님이 수업 방을 닫았어요"); return; }
-  if (mp.cls && mp.code) { mp.lost = msg; if (state === "count" || state === "race" || state === "finish") return; return classRejoin(mp.code); }   // 달리는 중이면 끝까지 달린 뒤 다시 연결
+  if (mp.cls && mp.code) { mp.lost = msg; if (state === "count" || state === "race" || state === "finish") return; if (mp.solo && $("garageScr").style.display !== "none") return; return classRejoin(mp.code); }   // 달리는 중이면 끝까지 달린 뒤 다시 연결
   leaveMP(msg);
 }
 // ── 수업 방(선생님이 연 방, 최대 30명) ──
@@ -2049,8 +2118,8 @@ function bundle() {
   return { t: "bundle", pid: PLAYER.id, meta: Store.load("demo-racer:players", []).find(p => p.id === PLAYER.id) || null, data, at: Date.now() };
 }
 function classReport(right) {
-  if (!mp.on || !mp.cls) return;
-  mpSend({ t: "res", rn: mp.rn, ft: Math.round(me.finishTime * 100) / 100, cut: me.cut ? 1 : 0, right, n: log.length, items: log.map(l => [String(l.q.id), l.q.q, ansText(l.q), l.ok ? 1 : 0, String(l.chose || "").slice(0, 40), PLAY]) });
+  if (!mp.cls || !(mp.on || mp.solo)) return;
+  mpSend({ t: "res", rn: mp.rn, solo: mp.solo ? 1 : 0, play: PLAY, ft: Math.round(me.finishTime * 100) / 100, cut: me.cut ? 1 : 0, right, n: log.length, items: log.map(l => [String(l.q.id), l.q.q, ansText(l.q), l.ok ? 1 : 0, String(l.chose || "").slice(0, 40), PLAY]) });
   mpSend(bundle());
 }
 // 선생님이 '레이스 끝내기'를 누름: 아직 달리는 중이면 지금까지로 완주 처리
@@ -2082,7 +2151,7 @@ function enterMP() {
 function leaveMP(msg) {
   sessionStorage.removeItem("demo-racer:clsRoom");
   const reload = !!MP_TRACK || MP_SET != null, peer = mp.peer;
-  Object.assign(mp, { on: false, host: false, phase: "menu", peer: null, hostConn: null, code: "", players: [], err: msg || "", rn: 0, cls: false, bye: false, lost: "" }); mp.conns.clear();
+  Object.assign(mp, { on: false, host: false, phase: "menu", peer: null, hostConn: null, code: "", players: [], err: msg || "", rn: 0, cls: false, bye: false, lost: "", solo: false, needRe: false }); mp.conns.clear();
   if (peer) { try { peer.destroy(); } catch (e) {} }   // mp.on을 먼저 끄고 끊어야 '끊김' 처리가 다시 불리지 않음
   for (const id of [...remotes.keys()]) removeRemote(id);
   delete me.grid;
@@ -2118,7 +2187,7 @@ function mpStartRace(rn, list, grade) {
   startCountdown(); mpMyState("race");
 }
 function mpMyState(st) {
-  if (!mp.on) return;
+  if (!mp.on && !mp.solo) return;
   if (mp.host) { const p = mp.players.find(p => p.id === mp.myId); if (p) { p.st = st; lobbyCast(); } }
   else mpSend({ t: "st", st });
 }
@@ -2202,7 +2271,7 @@ function step(dt) {
   gates.forEach(g => { if (g.clearAt && raceTime >= g.clearAt) clearGate(g); });
   if (pop.open && pop.answered && raceTime >= pop.closeAt) closePop();
   if (pop.open && !pop.answered && state === "race") { const k = (raceTime - pop.t0) / popLimit(), bar = $("pqT"); if (bar) bar.style.width = Math.max(0, 100 - k * 100) + "%"; if (k >= 1) answerPop(null, "timeout"); }
-  if ((state === "count" || state === "race") && !me.done) { const ng = gates[me.nextGate % GATES_PER_LAP]; if (!ng.q && !(me.lap === LAPS - 1 && me.nextGate >= GATES_PER_LAP)) newQuestion(ng); }
+  if ((state === "count" || state === "race") && !me.done) { const ng = gates[me.nextGate % GATES_PER_LAP]; if (!ng.q && !ng.rest && !(me.lap === LAPS - 1 && me.nextGate >= GATES_PER_LAP)) newQuestion(ng); }
   if (state === "race" || state === "finish") { raceTime += state === "race" ? dt : 0; racers.forEach(r => updateRacer(r, dt)); }
   else racers.forEach(r => updateRacer(r, 0));
   if (rollT > 0) { rollT -= dt; if (rollT <= 0) Sound.itemReady(); }
@@ -2255,7 +2324,7 @@ function loop(now) {
 resetRace(); step(0); showStart();
 { const j = sessionStorage.getItem("demo-racer:mpJoin") || (ROOM_Q.length === 4 ? ROOM_Q : "") || sessionStorage.getItem("demo-racer:clsRoom") || ""; if (j) { sessionStorage.removeItem("demo-racer:mpJoin"); openMP(); mpJoin(j); } }
 requestAnimationFrame(loop);
-window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, SEG, get ctrlMode() { return ctrlMode; }, set ctrlMode(v) { ctrlMode = v; }, openPause, handleBack, get paused() { return paused; }, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
+window.__racer = { makeKart, applySnap, classEnd, bundle, PLAYER, NS, GRADE, get raceGrade() { return raceGrade; }, Speech, readNeed, SET, baseEngine, mp, remotes, mpHostStart, openMP, leaveMP, engine, ensureDaily, allBadges, openBadges, useItem, get itemStats() { return itemStats; }, prof, look: () => look, applyLook, TRACK_ID, levelOf, me, racers, gates, step, state: () => state, keys, get log() { return log; }, P, RT, ROAD_W, N, wrap, startCountdown, Sound, renderer, scene, camera, get quality() { return quality; }, LAKE, STAND, draw, composer, bloom, hemi, sun, get usePost() { return usePost; }, set usePost(v) { usePost = v; }, pop, openPop, popHint, gates, SEG, get ctrlMode() { return ctrlMode; }, set ctrlMode(v) { ctrlMode = v; }, openPause, handleBack, get paused() { return paused; }, PREVIEW, GAP, paintAccess, answerPop, closePop, get PLAY() { return PLAY; }, get RULE() { return RULE; }, set myPlay(v) { myPlay = v; }, wantK, negOK, BASE_BANK, SK, speedFx, rblur, get speedK() { return speedK; } };
 </script>
 </body>
 </html>

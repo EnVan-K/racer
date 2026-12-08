@@ -59,7 +59,7 @@
 </head>
 <body>
 <div class="wrap">
-  <a href="../index.html" class="muted">← 처음으로</a> · <a href="teacher.html" class="muted">📚 선생님 문제 세트</a> · <a href="racer.html" class="muted">🏁 정답 레이싱</a>
+  <a href="../index.html" class="muted">← 처음으로</a> · <a href="teacher.html" class="muted">📚 선생님 문제 세트</a> · <a href="racer.html?preview=1" class="muted" target="_blank">🏁 게임 미리 해 보기</a>
   <h1>🏫 수업 진행 화면 <span class="muted" style="font-size:1rem;font-weight:700">선생님은 진행만, 학생은 QR로 들어와 달려요</span></h1>
   <div class="tabs" id="tabs">
     <button data-t="run" class="on">🚦 수업</button>
@@ -87,7 +87,8 @@ const ST = { lobby: "대기", race: "달리는 중", result: "결과 보는 중"
 
 // ───── 저장 ─────
 // class:cfg 수업 설정 · class:vault 학급 보관함(별명별 기록 묶음) · class:results 오늘 결과
-const cfg = Object.assign({ set: "none", grade: 3, track: "meadow", mode: "all", play: "lane", k: "auto", neg: "auto" }, Store.load("class:cfg", {}));
+const cfg = Object.assign({ set: "none", grade: 3, track: "meadow", mode: "all", play: "lane", k: "auto", neg: "auto", gap: 10 }, Store.load("class:cfg", {}));
+const GAPS = [8, 10, 15, 20];   // 문제 간격(초)
 const saveCfg = () => Store.save("class:cfg", cfg);
 let vault = Store.load("class:vault", {});
 let vaultErr = "";
@@ -106,7 +107,8 @@ const PLAYS = { lane: ["🛣️", "차선 고르기", "길 위 2~3개 차선 중
 const kindCount = () => { const s = SETS.find(x => x.id === cfg.set), qs = s ? s.qs.filter(validQ).map(QF.norm) : [...window.QUESTION_BANK, ...(window.BLANK_BANK || [])].map(QF.norm);
   const b = qs.filter(q => QF.kind(q) === "blank").length; return { pick: qs.length - b, blank: b, stmt: qs.filter(q => QF.kind(q) === "stmt").length }; };
 const playOK = p => { const n = kindCount(); return p === "blank" ? n.blank >= 1 : n.pick >= 1; };
-const rules = () => ({ play: playOK(cfg.play) ? cfg.play : playOK("lane") ? "lane" : "blank", k: cfg.k, neg: cfg.neg });
+const rules = () => ({ play: playOK(cfg.play) ? cfg.play : playOK("lane") ? "lane" : "blank", k: cfg.k, neg: cfg.neg, gap: +cfg.gap || 10 });
+const SOLO = () => cfg.mode === "solo";   // 🏃 각자 연습: 학생마다 컴퓨터 카트와 원할 때 달리고, 결과만 모음
 if (cfg.set !== "none" && !SETS.some(s => s.id === cfg.set)) cfg.set = "none";
 const setPayload = () => { const s = SETS.find(x => x.id === cfg.set); return s ? { id: s.id, title: s.title, subject: s.subject, updated: s.updated, qs: s.qs.filter(validQ).map(q => QF.pack(Object.assign(QF.norm(q), { id: q.id }))) } : null; };
 const setName = () => { const s = SETS.find(x => x.id === cfg.set); return s ? `📚 ${esc(s.title)}` : "📘 기본 문제"; };
@@ -155,7 +157,7 @@ function drop(id) {
   if (!kids.has(id)) return;
   kids.delete(id); lobbyCast();
 }
-const welcome = k => ({ t: "welcome", cls: true, max: MAX, grade: cfg.grade, track: cfg.track, code: room.code, you: k.id, set: setPayload(), rules: rules() });
+const welcome = k => ({ t: "welcome", cls: true, solo: SOLO(), max: MAX, grade: cfg.grade, track: cfg.track, code: room.code, you: k.id, set: setPayload(), rules: rules() });
 function onData(conn, d) {
   if (!d || typeof d !== "object") return;
   const k = kids.get(conn.peer);
@@ -169,7 +171,7 @@ function onData(conn, d) {
     send(conn, welcome(kids.get(conn.peer))); lobbyCast();
   } else if (d.t === "s" && k) { if (race && d.rn === race.rn) k.s = d; }
   else if (d.t === "st" && k) { k.st = d.st; lobbyCast(); }
-  else if (d.t === "res" && k) gotResult(k, d);
+  else if (d.t === "res" && k) { if (d.solo) gotSolo(k, d); else gotResult(k, d); }
   else if (d.t === "bundle") gotBundle(d);
   else if (d.t === "vlist") send(conn, { t: "vlist", list: Object.values(vault).filter(v => v.meta).map(v => ({ pid: v.pid, nick: RP.nick(v.meta), emoji: RP.emojiOf(v.meta.ani), grade: v.meta.grade, reset: !!v.reset })) });
   else if (d.t === "restore") {
@@ -187,8 +189,17 @@ function gotBundle(d) {
   saveVault(); if (tab === "vault") render();
 }
 
+// 각자 연습 결과: 한 번 달릴 때마다 오늘 결과에 더함
+function gotSolo(k, d) {
+  if (!SOLO()) return;
+  const rec = { rn: "s" + Date.now().toString(36) + String(k.id).slice(-3), solo: true, at: Date.now(), track: cfg.track, set: setName(),
+    rows: [{ pid: k.pid, name: k.name, grade: k.grade, ft: +d.ft || 0, cut: false, right: +d.right || 0, n: +d.n || 0, items: Array.isArray(d.items) ? d.items.slice(0, 40) : [] }] };
+  results.races.push(rec); apply(rec, 1); saveResults(); render();
+}
+
 // ───── 레이스 ─────
 function startRace(group) {
+  if (SOLO()) return;
   const pool = [...kids.values()].filter(k => group === 0 || k.g === group);
   if (!pool.length) return;
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }   // 출발 칸은 매번 섞음
@@ -248,7 +259,8 @@ const topWrong = q => { const e = Object.entries(q.w || {}).sort((a, b) => b[1] 
 function setCfg(k, v) {
   if (race && !race.ended) return;
   cfg[k] = v; saveCfg();
-  if (k !== "mode") castAll({ t: "cfg", grade: cfg.grade, track: cfg.track, code: room.code, set: setPayload(), rules: rules() });
+  if (k === "mode" && v === "solo") race = null;
+  castAll({ t: "cfg", solo: SOLO(), grade: cfg.grade, track: cfg.track, code: room.code, set: setPayload(), rules: rules() });   // '함께 ↔ 각자 연습'이 바뀌면 학생 화면이 다시 들어와 바뀜
   if (k === "mode") lobbyCast();
   render();
 }
@@ -262,7 +274,7 @@ function setupHTML() {
     <div class="lab">📚 문제</div>
     <select id="cSet" ${locked ? "disabled" : ""}><option value="none">📘 기본 문제 (수학·과학·사회 섞어서)</option>${SETS.map(s => `<option value="${esc(s.id)}" ${cfg.set === s.id ? "selected" : ""}>📚 ${esc(s.title)} · ${s.qs.filter(validQ).length}문제</option>`).join("")}</select>
     <div class="muted" style="font-size:.8rem;margin-top:4px">세트는 <a href="teacher.html">📚 선생님 문제 세트</a>에서 만들어요.</div>
-    <div class="lab">🎒 학년 (속도·글자 크기·핸들 도움)</div>
+    <div class="lab">🎒 학년 (속도·글자 크기·읽는 시간)</div>
     <div class="chips" id="cGrade">${[1, 2, 3, 4, 5, 6].map(g => `<button class="chip ${cfg.grade === g ? "on" : ""}" data-v="${g}" ${locked ? "disabled" : ""}>${g}학년</button>`).join("")}</div>
     <div class="lab">🗺️ 트랙</div>
     <div class="chips" id="cTrack">${Object.entries(TRACKS).map(([id, [i, n]]) => `<button class="chip ${cfg.track === id ? "on" : ""}" data-v="${id}" ${locked ? "disabled" : ""}>${i} ${n}</button>`).join("")}</div>
@@ -274,9 +286,12 @@ function setupHTML() {
     <div class="lab">🔄 '옳지 않은 것은?' 문제</div>
     <div class="chips" id="cNeg">${[["auto", "3학년부터 자동"], ["on", "켜기"], ["off", "끄기"]].map(([v, n]) => `<button class="chip ${cfg.neg === v ? "on" : ""}" data-v="${v}" ${locked ? "disabled" : ""}>${n}</button>`).join("")}</div>
     <div class="muted" style="font-size:.8rem;margin-top:4px">${kindCount().stmt ? `설명형 문항 ${kindCount().stmt}개에서만 나와요 (?로 끝나지 않는 문제)` : "이 문제에는 설명형 문항이 없어서 나오지 않아요"}</div>` : ""}
+    <div class="lab">⏱️ 문제 간격 <small class="muted">(다음 문제까지 최소 시간)</small></div>
+    <div class="chips" id="cGap">${GAPS.map(v => `<button class="chip ${+cfg.gap === v ? "on" : ""}" data-v="${v}" ${locked ? "disabled" : ""}>${v}초</button>`).join("")}</div>
+    <div class="muted" style="font-size:.8rem;margin-top:4px">${rules().play === "lane" ? `문제 카드가 보이고 문에 닿기까지 최소 ${cfg.gap}초 (모자라면 카트가 천천히 달려요)` : `문제 창이 닫히고 다음 문제 창이 뜨기까지 최소 ${cfg.gap}초 (그동안 카트가 천천히 달려요)`}</div>
     <div class="lab">👥 달리기 방식</div>
-    <div class="chips" id="cMode"><button class="chip ${cfg.mode === "all" ? "on" : ""}" data-v="all" ${locked ? "disabled" : ""}>모두 함께</button><button class="chip ${cfg.mode === "two" ? "on" : ""}" data-v="two" ${locked ? "disabled" : ""}>두 모둠 번갈아</button></div>
-    <div class="muted" style="font-size:.8rem;margin-top:4px">${cfg.mode === "two" ? "한 모둠이 달리는 동안 다른 모둠은 화면을 보며 응원해요. 학생 칸을 누르면 모둠이 바뀌어요." : "들어온 학생 모두가 한 번에 달려요 (최대 30명)."}</div>
+    <div class="chips" id="cMode"><button class="chip ${cfg.mode === "all" ? "on" : ""}" data-v="all" ${locked ? "disabled" : ""}>모두 함께</button><button class="chip ${cfg.mode === "two" ? "on" : ""}" data-v="two" ${locked ? "disabled" : ""}>두 모둠 번갈아</button><button class="chip ${SOLO() ? "on" : ""}" data-v="solo" ${locked ? "disabled" : ""}>🏃 각자 연습</button></div>
+    <div class="muted" style="font-size:.8rem;margin-top:4px">${SOLO() ? "학생마다 컴퓨터 카트와 <b>원할 때 출발</b>해요. 이 화면은 열어 두세요 — 결과가 학급 결과에 쌓여요." : cfg.mode === "two" ? "한 모둠이 달리는 동안 다른 모둠은 화면을 보며 응원해요. 학생 칸을 누르면 모둠이 바뀌어요." : "들어온 학생 모두가 한 번에 달려요 (최대 30명)."}</div>
   </div>`;
 }
 function roomHTML() {
@@ -285,7 +300,7 @@ function roomHTML() {
     <button class="btn primary big" id="open" ${room.phase === "connecting" ? "disabled" : ""} style="width:100%">${room.phase === "connecting" ? "📡 여는 중…" : "🚪 수업 방 열기"}</button>
     ${room.err ? `<div class="err">⚠️ ${esc(room.err)}</div>` : ""}</div>`;
   const url = joinURL(), local = location.protocol === "file:" || /^(localhost|127\.|\[::1\])/.test(location.hostname);
-  return `<div class="panel"><div class="code">수업 방 번호<b>${room.code}</b><span class="muted">QR을 찍거나, 레이싱 → 👫 친구와 달리기 → 방 번호</span></div>
+  return `<div class="panel"><div class="code">수업 방 번호<b>${room.code}</b><span class="muted">QR을 찍거나, 게임 첫 화면에 방 번호를 적어요</span></div>
     <div class="qr">${qrSVG(url)}</div><div class="url">${esc(url)}</div>
     ${local ? `<div class="note">⚠️ 지금 주소(${esc(location.host || "파일")})는 <b>이 컴퓨터에서만</b> 열려요. 학생 기기에서 QR로 들어오려면 게임을 인터넷 주소에 올려야 해요(다음 단계). 지금은 같은 컴퓨터의 다른 창에서 방 번호로 시험해 볼 수 있어요.</div>` : ""}
     <div class="bar2"><button class="btn" id="close">🚪 방 닫기</button></div></div>`;
@@ -298,6 +313,14 @@ function kidsHTML() {
     ${ks.length ? `<div class="bar2" style="margin-top:14px">${two
       ? [1, 2].map(g => { const n = ks.filter(k => k.g === g).length; return `<button class="btn primary big" data-go="${g}" ${n ? "" : "disabled"}>🏁 ${g}모둠 출발 (${n}명)</button>`; }).join("")
       : `<button class="btn primary big" data-go="0">🏁 ${ks.length}명 출발!</button>`}</div>` : ""}`;
+}
+const SOLO_ST = { lobby: "준비", wait: "준비", race: "🏁 달리는 중", result: "결과 보는 중" };
+function soloHTML() {
+  const ks = [...kids.values()];
+  return `<div class="bar2"><span class="count">👥 ${ks.length}/${MAX}명</span><span class="muted">🏃 각자 연습 · 학생이 원할 때 출발해요</span></div>
+    ${ks.length ? `<div class="kids">${ks.map(k => { const r = results.kids[k.pid]; return `<div class="kid"><span class="em">${k.emoji}</span>${esc(k.name)}<small>${SOLO_ST[k.st] || ""}${r && r.races ? ` · ${r.races}판 · ✅ ${r.right}/${r.n}` : ""}</small></div>`; }).join("")}</div>`
+      : `<p class="muted">${room.phase === "open" ? "학생이 들어오기를 기다리는 중… QR을 찍으면 별명을 고른 뒤 바로 연습할 수 있어요." : "수업 방을 열면 들어온 학생이 여기에 보여요."}</p>`}
+    <p class="muted" style="font-size:.85rem;margin-top:12px">한 번 달릴 때마다 결과가 <b>📊 학급 결과</b>에 쌓여요. 모두 함께 달리려면 왼쪽 「달리기 방식」에서 <b>모두 함께</b>를 눌러요 (학생 화면이 자동으로 바뀌어요).</p>`;
 }
 function boardHTML() {
   const rows = race.list.map(p => { const k = kids.get(p.id), s = k && k.s, r = race.res.get(p.id), info = race.info[p.id];
@@ -315,14 +338,14 @@ function boardHTML() {
 }
 function runHTML() {
   return `<div class="grid"><div>${roomHTML()}<div style="height:12px"></div>${setupHTML()}</div>
-    <div class="panel" id="rightP">${race ? boardHTML() : kidsHTML()}</div></div>`;
+    <div class="panel" id="rightP">${SOLO() ? soloHTML() : race ? boardHTML() : kidsHTML()}</div></div>`;
 }
 function resHTML() {
   const ks = Object.values(results.kids).filter(k => k.races > 0).sort((a, b) => (b.n ? b.right / b.n : 0) - (a.n ? a.right / a.n : 0));
   const qs = Object.values(results.qs).filter(q => q.n > 0).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.n - a.n);
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-  const last = results.races[results.races.length - 1];
-  return `<div class="bar2"><b>오늘 ${results.races.length}판</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
+  const last = results.races.filter(r => !r.solo).pop(), nSolo = results.races.filter(r => r.solo).length;
+  return `<div class="bar2"><b>오늘 함께 ${results.races.length - nSolo}판${nSolo ? ` · 각자 연습 ${nSolo}번` : ""}</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
       <button class="btn" id="csvKids" ${ks.length ? "" : "disabled"}>📥 학생별 엑셀(CSV)</button><button class="btn" id="csvQs" ${qs.length ? "" : "disabled"}>📥 문제별 엑셀(CSV)</button><button class="btn" id="clrRes">🧹 오늘 결과 지우기</button></div>
     ${last ? `<div class="panel" style="margin-bottom:12px"><h2>🏁 마지막 판 (${last.rn}번째 · ${TRACKS[last.track] ? TRACKS[last.track].join(" ") : ""} · ${last.set})</h2>
       <div class="kids">${last.rows.map((r, i) => `<div class="kid"><span class="em">${r.cut ? "⏹" : ["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${esc(r.name)}<small>${r.cut ? "" : fmt(r.ft) + " · "}✅ ${r.right}/${r.n}</small></div>`).join("") || `<p class="muted">결과가 아직 없어요.</p>`}</div></div>` : ""}
@@ -351,13 +374,14 @@ function vaultHTML() {
 }
 function helpHTML() {
   return `<div class="panel"><h2>❔ 수업에서 이렇게 써요</h2><ol style="line-height:1.9;margin:0;padding-left:20px">
-    <li><b>문제·학년·트랙</b>을 고르고 <b>🚪 수업 방 열기</b>를 눌러요. TV에 이 화면을 띄우면 좋아요 (🖥️ 크게 보기).</li>
+    <li><b>문제·학년·트랙·게임 방식·문제 간격</b>을 고르고 <b>🚪 수업 방 열기</b>를 눌러요. TV에 이 화면을 띄우면 좋아요 (🖥️ 크게 보기).</li>
+    <li><b>달리기 방식</b>: 모두 함께 · 두 모둠 번갈아 · <b>🏃 각자 연습</b>(학생마다 컴퓨터 카트와 원할 때 달림). 학생은 <b>선생님 방에 들어와야만</b> 달릴 수 있어요.</li>
     <li>학생은 기기로 <b>QR</b>을 찍어요 → <b>별명</b>을 고르거나 새로 만들고(실명 X) → 자동으로 수업 방에 들어와요. 최대 30명.</li>
-    <li>모두 들어오면 <b>🏁 출발!</b> 학생마다 <b>자기 복습 노트에 맞춘 문제</b>가 나오고, 화면에는 가까운 친구 카트만 보여요.</li>
+    <li>(함께 달리기) 모두 들어오면 <b>🏁 출발!</b> 학생마다 <b>자기 복습 노트에 맞춘 문제</b>가 나오고, 화면에는 가까운 친구 카트만 보여요.</li>
     <li>달리는 동안 이 화면에 <b>실시간 순위</b>가 보여요. 너무 길어지면 <b>⏹ 레이스 끝내기</b>.</li>
     <li><b>📊 학급 결과</b>에서 학생별 정답률과 <b>많이 틀린 문제</b>를 보고 다시 짚어 줘요. 엑셀(CSV)로 저장할 수 있어요.</li>
     <li>기기가 바뀌거나 비밀 숫자를 잊은 학생은 <b>🗄️ 학급 보관함</b>으로 이어 하게 해 줘요.</li></ol>
-    <p class="muted" style="margin-top:10px">💡 수업 중 이 화면을 새로 고쳐도 같은 방 번호로 다시 열리고, 학생들은 자동으로 다시 연결돼요. 학생 기록과 보관함은 이 컴퓨터(브라우저)에만 저장되니, 가끔 <b>보관함 파일로 저장</b>해 두세요.</p></div>`;
+    <p class="muted" style="margin-top:10px">💡 게임을 직접 해 보려면 위쪽 <b>🏁 게임 미리 해 보기</b>(모든 기능이 열린 선생님용 화면). 수업 중 이 화면을 새로 고쳐도 같은 방 번호로 다시 열리고, 학생들은 자동으로 다시 연결돼요. 학생 기록과 보관함은 이 컴퓨터(브라우저)에만 저장되니, 가끔 <b>보관함 파일로 저장</b>해 두세요.</p></div>`;
 }
 function render() {
   document.querySelectorAll("#tabs [data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
@@ -370,7 +394,7 @@ function bind() {
   on("open", () => openRoom()); on("close", closeRoom); on("end", () => { if (confirm("아직 달리는 학생도 지금까지 푼 문제로 끝내요. 끝낼까요?")) endRace(); });
   on("lobby", backToLobby); on("toRes", () => { tab = "res"; render(); });
   const sel = $("cSet"); if (sel) sel.onchange = () => setCfg("set", sel.value);
-  [["cGrade", "grade", Number], ["cTrack", "track", String], ["cMode", "mode", String], ["cPlay", "play", String], ["cK", "k", String], ["cNeg", "neg", String]].forEach(([id, k, T]) => { const e = $(id); if (e) e.onclick = ev => { const b = ev.target.closest("[data-v]"); if (b && !b.disabled) setCfg(k, T(b.dataset.v)); }; });
+  [["cGrade", "grade", Number], ["cGap", "gap", Number], ["cTrack", "track", String], ["cMode", "mode", String], ["cPlay", "play", String], ["cK", "k", String], ["cNeg", "neg", String]].forEach(([id, k, T]) => { const e = $(id); if (e) e.onclick = ev => { const b = ev.target.closest("[data-v]"); if (b && !b.disabled) setCfg(k, T(b.dataset.v)); }; });
   const ke = $("kids"); if (ke) ke.onclick = e => { const el = e.target.closest(".kid"); if (!el || cfg.mode !== "two" || (race && !race.ended)) return; const k = kids.get(el.dataset.id); if (k) { k.g = k.g === 1 ? 2 : 1; lobbyCast(); render(); } };
   document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => startRace(+b.dataset.go));
   on("csvKids", () => csv("학생별", [["별명", "학년", "달린 판", "맞힌 문제", "푼 문제", "정답률(%)", "최고 기록(초)"],
