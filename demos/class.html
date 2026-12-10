@@ -119,13 +119,17 @@ const kids = new Map();   // 연결 id → { id, pid, name, emoji, look, grade, 
 let race = null;          // { rn, list, ids, at, ended, res: Map }
 let rn = 0, tab = "run", tv = false;
 
+// 마을(배움 마을 TV)이 "지금 열린 레이싱·레이드 방"을 알 수 있게 같은 브라우저 저장 공간에 적어 둠 (20초마다 살아 있다고 표시)
+function markRoom(k, code) { try { const r = JSON.parse(localStorage.getItem("edu:rooms") || "{}"); if (code) r[k] = { code, at: Date.now() }; else delete r[k]; localStorage.setItem("edu:rooms", JSON.stringify(r)); } catch (e) {} }
+setInterval(() => { if (room.phase === "open" && room.code) markRoom("race", room.code); }, 20000);
+addEventListener("pagehide", () => markRoom("race", null));
 async function openRoom(tries = 0) {
   room.phase = "connecting"; room.err = ""; render();
   let Peer; try { Peer = (await import("https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm")).Peer; } catch (e) { room.phase = "off"; room.err = "연결 도구를 불러오지 못했어요 (인터넷 확인)"; return render(); }
   // 새로 고침해도 같은 방 번호로 다시 열어 학생들이 자동으로 다시 들어오게 함
   const keep = sessionStorage.getItem("class:code"), code = keep && tries < 4 ? keep : String(1000 + Math.floor(Math.random() * 9000));
   const peer = room.peer = new Peer(PREFIX + code, { debug: 0 });
-  peer.on("open", () => { room.code = code; room.phase = "open"; sessionStorage.setItem("class:code", code); render(); });
+  peer.on("open", () => { room.code = code; room.phase = "open"; sessionStorage.setItem("class:code", code); markRoom("race", code); render(); });
   peer.on("connection", conn => {
     room.conns.set(conn.peer, conn);
     conn.on("data", d => onData(conn, d));
@@ -140,7 +144,7 @@ async function openRoom(tries = 0) {
 }
 function closeRoom() {
   if (!confirm("수업 방을 닫을까요? 들어온 학생들의 연결이 끊겨요.")) return;
-  sessionStorage.removeItem("class:code");
+  sessionStorage.removeItem("class:code"); markRoom("race", null);
   castAll({ t: "bye" });
   const pr = room.peer; setTimeout(() => { try { pr.destroy(); } catch (e) {} }, 400);   // 학생에게 '방 닫힘'을 알린 뒤 끊음
   room.peer = null; room.phase = "off"; room.code = ""; room.conns.clear(); kids.clear(); race = null; render();
@@ -344,13 +348,13 @@ function resHTML() {
   const ks = Object.values(results.kids).filter(k => k.races > 0).sort((a, b) => (b.n ? b.right / b.n : 0) - (a.n ? a.right / a.n : 0));
   const qs = Object.values(results.qs).filter(q => q.n > 0).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.n - a.n);
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-  const last = results.races.filter(r => !r.solo && !r.raid).pop(), nSolo = results.races.filter(r => r.solo).length, nRaid = results.races.filter(r => r.raid).length;
-  return `<div class="bar2"><b>오늘 함께 ${results.races.length - nSolo - nRaid}판${nSolo ? ` · 각자 연습 ${nSolo}번` : ""}${nRaid ? ` · 🐉 보스 레이드 ${nRaid}번` : ""}</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
+  const last = results.races.filter(r => !r.solo && !r.raid && !r.town).pop(), nSolo = results.races.filter(r => r.solo).length, nRaid = results.races.filter(r => r.raid).length, nTown = results.races.filter(r => r.town).length;
+  return `<div class="bar2"><b>오늘 함께 ${results.races.length - nSolo - nRaid - nTown}판${nSolo ? ` · 각자 연습 ${nSolo}번` : ""}${nRaid ? ` · 🐉 보스 레이드 ${nRaid}번` : ""}${nTown ? ` · 🏡 배움 마을 ${nTown}번` : ""}</b><span class="muted">· 실명 없이 별명으로만 기록돼요</span><span style="margin-left:auto"></span>
       <button class="btn" id="csvKids" ${ks.length ? "" : "disabled"}>📥 학생별 엑셀(CSV)</button><button class="btn" id="csvQs" ${qs.length ? "" : "disabled"}>📥 문제별 엑셀(CSV)</button><button class="btn" id="clrRes">🧹 오늘 결과 지우기</button></div>
     ${last ? `<div class="panel" style="margin-bottom:12px"><h2>🏁 마지막 판 (${last.rn}번째 · ${TRACKS[last.track] ? TRACKS[last.track].join(" ") : ""} · ${last.set})</h2>
       <div class="kids">${last.rows.map((r, i) => `<div class="kid"><span class="em">${r.cut ? "⏹" : ["🥇", "🥈", "🥉"][i] || i + 1 + "."}</span>${esc(r.name)}<small>${r.cut ? "" : fmt(r.ft) + " · "}✅ ${r.right}/${r.n}</small></div>`).join("") || `<p class="muted">결과가 아직 없어요.</p>`}</div></div>` : ""}
     <div class="two">
-      <div class="panel"><h2>🙋 학생별 (정답률 순)</h2>${ks.length ? `<div class="scroll"><table><tr><th>별명</th><th class="num" title="보스 레이드 포함">판</th><th class="num">맞힘/문제</th><th class="num">정답률</th><th class="num">최고 기록</th></tr>
+      <div class="panel"><h2>🙋 학생별 (정답률 순)</h2>${ks.length ? `<div class="scroll"><table><tr><th>별명</th><th class="num" title="보스 레이드·배움 마을 포함">판</th><th class="num">맞힘/문제</th><th class="num">정답률</th><th class="num">최고 기록</th></tr>
         ${ks.map(k => `<tr><td>${esc(k.name)}${k.grade ? ` <small class="muted">${k.grade}학년</small>` : ""}</td><td class="num">${k.races}</td><td class="num">${k.right}/${k.n}</td><td class="num"><span class="pct ${pct(k.right, k.n) < 60 ? "hot" : ""}">${pct(k.right, k.n)}%</span></td><td class="num">${k.best ? fmt(k.best) : "-"}</td></tr>`).join("")}</table></div>` : `<p class="muted">아직 완주한 학생이 없어요.</p>`}</div>
       <div class="panel"><h2>❗ 많이 틀린 문제 (다시 짚어 줄 것)</h2>${qs.length ? `<div class="scroll"><table><tr><th>문제</th><th>정답</th><th>많이 고른 틀린 답</th><th class="num">푼 수</th><th class="num">오답률</th></tr>
         ${qs.map(q => `<tr><td>${esc(q.q)}</td><td>${esc(q.a)}</td><td class="muted">${esc(topWrong(q))}</td><td class="num">${q.n}</td><td class="num"><span class="pct ${pct(q.wrong, q.n) >= 40 ? "hot" : ""}">${pct(q.wrong, q.n)}%</span></td></tr>`).join("")}</table></div>` : `<p class="muted">아직 기록이 없어요.</p>`}</div>
