@@ -220,7 +220,7 @@
   <p class="muted" style="margin-bottom:0;font-size:.8rem">※ 컴퓨터가 느리면 화질을 자동으로 낮춰요.</p>
 </div></div>
 <div class="screen clear" id="garageScr" style="display:none"><div class="box gbox">
-  <div class="ghead"><b>🔧 내 차고</b><span>🪙 <b id="gCoins">0</b></span></div>
+  <div class="ghead"><b>🔧 내 차고</b><span id="gWallet" title="내 코인 내역 보기" style="cursor:pointer">🪙 <b id="gCoins">0</b> <small style="opacity:.7">내역</small></span></div>
   <div class="tabs" id="gTabs"></div>
   <div class="ggrid" id="gGrid"></div>
   <div class="gfoot"><span id="gInfo"></span><button class="btn primary" id="gBuy"></button><button class="btn" id="gBack">← 돌아가기</button></div>
@@ -252,6 +252,7 @@
 <script src="common.js"></script>
 <script src="qformat.js"></script>
 <script src="racer-profile.js"></script>
+<script src="wallet.js"></script>
 <script type="importmap">{ "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }</script>
@@ -371,7 +372,15 @@ const prof = (() => {
   const s = Store.load(PKEY, null) || {};
   return Object.assign(d, s, { owned: Object.assign(d.owned, s.owned || {}), equip: Object.assign(d.equip, s.equip || {}) });
 })();
-const saveProf = () => Store.save(PKEY, prof);
+// 코인은 공용 지갑(wallet.js)이 맡아요: prof.coins는 지갑을 읽기만 하고, 저장할 때 다른 게임이 바꾼 코인·맞힌 날을 덮어쓰지 않음
+const W = window.Wallet(NS, "racer");
+document.getElementById("gWallet").onclick = e => { e.stopPropagation(); window.Wallet.showLog(NS); };   // 차고의 🪙 → 내 코인 내역
+Object.defineProperty(prof, "coins", { enumerable: true, configurable: true, get: () => W.coins(), set: () => {} });
+const saveProf = () => {
+  const s = Store.load(PKEY, null) || {}, qd = Object.assign({}, prof.qdays || {});
+  Object.entries(s.qdays || {}).forEach(([id, ds]) => { qd[id] = [...new Set([...(qd[id] || []), ...ds])].slice(-3); });
+  Store.save(PKEY, Object.assign({}, prof, { coins: s.coins || 0, earned: s.earned || 0, qdays: qd }));
+};
 // 학년별 맞춤: 속도 · 읽는 시간(초당 글자 수) · 핸들 도움 · 2지선다 · 큰 글자 · 읽어주기
 const GRADE = {
   1: { sp: 0.62, cps: 3, assist: 2.4, two: true, font: "gf-big", tts: true, ai: 0.98 }, 2: { sp: 0.7, cps: 4, assist: 2, two: true, font: "gf-big", tts: true, ai: 0.985 },
@@ -1211,7 +1220,7 @@ function trailFx(r, dt, rate) {
 } makeRacer("🤖 바람", "#3fb86a", "#ff6fae", false, 6); makeRacer("🤖 구름", "#8e6cf0", "#f2a541", false, -3);
 
 // ───────────────── 상태 ─────────────────
-let rollT = 0, itemStats = {}, raceCoins = 0, garageOpen = false, lastCount = "", state = "intro", raceTime = 0, results = [], log = [], countT = 0, flashT = 0, clock = 0;
+let raceAns = { ok: 0, rev: 0 }, rollT = 0, itemStats = {}, raceCoins = 0, garageOpen = false, lastCount = "", state = "intro", raceTime = 0, results = [], log = [], countT = 0, flashT = 0, clock = 0;
 const keys = new Set(), touch = { l: false, r: false, b: false };
 addEventListener("keydown", e => { if (pop.open && popKey(e)) return; if (e.target.tagName === "INPUT") return; const k = e.key.toLowerCase(); if (["arrowleft", "arrowright", "arrowdown", "arrowup", " "].includes(k)) e.preventDefault(); keys.add(k);
   if ((k === " " || k === "arrowup" || k === "w") && !e.repeat) useItem(me); });
@@ -1223,7 +1232,7 @@ addEventListener("blur", () => keys.clear());
   b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off); });
 
 function resetRace() {
-  SK.clear(); raceTime = 0; log = []; results = []; pop.restUntil = 1.5; qGate.active = false; qGate.grp.visible = false; raceCoins = 0; rollT = 0; itemStats = { got: 0, used: 0, star: 0, blocked: 0 };
+  SK.clear(); raceTime = 0; log = []; results = []; pop.restUntil = 1.5; qGate.active = false; qGate.grp.visible = false; raceCoins = 0; raceAns = { ok: 0, rev: 0 }; rollT = 0; itemStats = { got: 0, used: 0, star: 0, blocked: 0 };
   gates.forEach(clearGate);
   racers.forEach((r, i) => {
     const gi = r.grid ?? i, back = mp.cls ? 18 + Math.floor(gi / 3) * 8 : 18 + gi * 9; const idx = wrap(-Math.round(back / SEG));
@@ -1267,7 +1276,7 @@ function answerResult(r, q, ok, info) {
     engine.record(q, ok);
     log.push({ q, ok, review, chose: info.chose, ans: info.ans, stem: info.stem });
     Speech.stop();
-    const coin = ok ? (review ? 20 : 10) : 0; raceCoins += coin;
+    const coin = ok ? W.answer(q, { review }) : 0; raceCoins += coin; if (ok) raceAns[review ? "rev" : "ok"] += coin;   // 정답 코인은 답한 순간 지갑에
     if (ok && review) { r.star = 3.5; r.boost = Math.max(r.boost, 3.5); itemStats.star++; }
     if (blocked) { itemStats.blocked++; mAdd("shield"); }
     if (ok) { const dd = prof.qdays[q.id] = prof.qdays[q.id] || [], td = new Date().toDateString(); if (!dd.includes(td)) { dd.push(td); if (dd.length > 3) dd.shift(); }
@@ -1433,7 +1442,7 @@ function allBadges() {
 }
 function claimBadges() {   // 새로 오른 등급마다 코인 보상
   const got = [];
-  allBadges().forEach(b => { const had = prof.badges[b.id] || 0; for (let t = had + 1; t <= b.tier; t++) { prof.coins += TIER[t].coin; prof.xp += TIER[t].coin; got.push({ b, t }); } if (b.tier > had) prof.badges[b.id] = b.tier; });
+  allBadges().forEach(b => { const had = prof.badges[b.id] || 0; for (let t = had + 1; t <= b.tier; t++) { W.bonus("badge", TIER[t].coin, `배지 ${b.name} ${TIER[t].n}`); prof.xp += TIER[t].coin; got.push({ b, t }); } if (b.tier > had) prof.badges[b.id] = b.tier; });
   return got;
 }
 const MISSIONS = {
@@ -1463,7 +1472,7 @@ function mAdd(id, n = 1, asMax = false) {
   const d = ensureDaily(); if (!d.ids.includes(id) || d.done[id]) return;
   d.prog[id] = asMax ? Math.max(d.prog[id] || 0, n) : (d.prog[id] || 0) + n;
   const M = MISSIONS[id];
-  if (d.prog[id] >= M.goal) { d.done[id] = true; prof.coins += M.coin; prof.xp += M.coin; misDoneRace.push(id); Game.toast(`📅 미션 완료! ${M.t(d)} +${M.coin}🪙`); Sound.coin(); }
+  if (d.prog[id] >= M.goal) { d.done[id] = true; W.bonus("mission", M.coin, "오늘의 미션"); prof.xp += M.coin; misDoneRace.push(id); Game.toast(`📅 미션 완료! ${M.t(d)} +${M.coin}🪙`); Sound.coin(); }
   saveProf();
 }
 function misHTML(highlight = []) {
@@ -1744,18 +1753,20 @@ function finish() {
     if (!best || rank < best.rank || (rank === best.rank && me.finishTime < best.time)) Store.save(bestKey, { rank, time: me.finishTime });
     // 보상: 순위가 아니라 정답·복습·참여에 코인을 줌
     const today = new Date().toDateString(), nRight = log.filter(l => l.ok && !l.review).length, nRev = log.filter(l => l.ok && l.review).length;
-    const rows = [["✅ 정답", nRight, 10], ["⭐ 복습 성공 (틀렸던 문제)", nRev, 20], ["🏁 완주", 1, 30]];
-    if (prof.day !== today) rows.push(["📅 오늘 첫 레이스", 1, 50]);
-    if (log.length && right === log.length) rows.push(["🌟 퍼펙트", 1, 30]);
-    const earned = rows.reduce((a, [, n, v]) => a + n * v, 0), lv0 = levelOf(raceStartXP), xp0 = raceStartXP;
-    prof.coins += earned; prof.xp += earned; prof.races++; prof.day = today;
+    // [이름, 몇 번, 받은 코인 합] — 정답 코인은 답할 때 이미 지갑에 들어감, 완주·첫 판·퍼펙트는 하루 한도 안에서
+    const rows = [["✅ 정답", nRight, raceAns.ok], ["⭐ 복습 성공 (틀렸던 문제)", nRev, raceAns.rev], ["🏁 완주", 1, W.bonus("finish", 30, "레이스 완주")]];
+    if (prof.day !== today) rows.push(["📅 오늘 첫 레이스", 1, W.bonus("first", 50, "오늘 첫 레이스")]);
+    if (log.length && right === log.length) rows.push(["🌟 퍼펙트", 1, W.bonus("perfect", 30, "퍼펙트")]);
+    const earned = rows.reduce((a, [, , v]) => a + v, 0), lv0 = levelOf(raceStartXP), xp0 = raceStartXP;
+    const less = nRight + nRev > 0 && raceAns.ok + raceAns.rev < nRight * 10 + nRev * 20;
+    prof.xp += earned; prof.races++; prof.day = today;
     if (!prof.stats.days.includes(today)) prof.stats.days.push(today);
     if (log.length && right === log.length) { prof.stats.perfect++; mAdd("perfect"); }
     mAdd("races2"); if (rank <= 2) mAdd("top2"); if (!raceOff) mAdd("clean");
     const newBadges = claimBadges(); saveProf(); classReport(right);
     const lv1 = levelOf(prof.xp), L = LV[lv1], nx = LV[lv1 + 1];
     const pct0 = lv1 > lv0 ? 0 : nx ? (xp0 - L.min) / (nx.min - L.min) * 100 : 100, pct1 = nx ? (prof.xp - L.min) / (nx.min - L.min) * 100 : 100;
-    const rewardHTML = `<div class="reward">${rows.filter(r => r[1]).map(([t, n, v]) => `<div class="rr"><span>${t}${n > 1 ? ` × ${n}` : ""}</span><b>+${n * v} 🪙</b></div>`).join("")}
+    const rewardHTML = `<div class="reward">${rows.filter(r => r[1]).map(([t, n, v]) => `<div class="rr"><span>${t}${n > 1 ? ` × ${n}` : ""}</span><b>+${v} 🪙</b></div>`).join("")}${less ? `<div class="rr" style="opacity:.75;font-size:.85em"><span>💡 같은 문제는 하루 ${W.RULES.fullPerDay}번까지 코인을 다 받아요. 새 문제·복습 문제를 풀면 더 받아요</span></div>` : ""}
       <div class="tot">+<span id="earnN">0</span> 🪙</div>
       <div class="pbar" style="margin:8px 0 0"><span>${L.i} ${L.n} 면허</span><span class="xp"><i id="xpFill" style="width:${pct0}%"></i></span><span class="xpt">${nx ? `${prof.xp - L.min}/${nx.min - L.min}` : "MAX"}</span><span>🪙 ${prof.coins}</span></div></div>` +
       (newBadges.length ? `<div class="newb">🏅 새 배지!<br>${newBadges.map(({ b, t }) => `<span style="font-weight:700">${b.icon} ${b.name} ${TIER[t].i} ${TIER[t].n} +${TIER[t].coin}🪙</span>`).join("<br>")}</div>` : "") +
@@ -1887,7 +1898,7 @@ $("gGrid").onclick = e => {
 };
 $("gBuy").onclick = () => {
   const it = item(gCat, look[gCat]); if ((it.lv || 0) > levelOf(prof.xp) || prof.coins < it.price || prof.owned[gCat].includes(it.id)) return;
-  prof.coins -= it.price; prof.owned[gCat].push(it.id); prof.equip[gCat] = it.id; saveProf(); Sound.coin(); Game.toast(`${it.name} 획득! 바로 장착했어요`); renderGarage();
+  if (!W.spend(it.price, it.name + " 사기")) return; prof.owned[gCat].push(it.id); prof.equip[gCat] = it.id; saveProf(); Sound.coin(); Game.toast(`${it.name} 획득! 바로 장착했어요`); renderGarage();
 };
 // 트랙 고르기 (트랙을 바꾸면 풍경을 새로 만들기 위해 페이지를 다시 불러옴)
 function openTracks() {
