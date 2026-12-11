@@ -124,6 +124,7 @@ function markRoom(k, code) { try { const r = JSON.parse(localStorage.getItem("ed
 setInterval(() => { if (room.phase === "open" && room.code) markRoom("race", room.code); }, 20000);
 addEventListener("pagehide", () => markRoom("race", null));
 async function openRoom(tries = 0) {
+  window.KeepAwake && KeepAwake.on();
   room.phase = "connecting"; room.err = ""; render();
   let Peer; try { Peer = (await import("https://cdn.jsdelivr.net/npm/peerjs@1.5.4/+esm")).Peer; } catch (e) { room.phase = "off"; room.err = "연결 도구를 불러오지 못했어요 (인터넷 확인)"; return render(); }
   // 새로 고침해도 같은 방 번호로 다시 열어 학생들이 자동으로 다시 들어오게 함
@@ -144,6 +145,7 @@ async function openRoom(tries = 0) {
 }
 function closeRoom() {
   if (!confirm("수업 방을 닫을까요? 들어온 학생들의 연결이 끊겨요.")) return;
+  window.KeepAwake && KeepAwake.off();
   sessionStorage.removeItem("class:code"); markRoom("race", null);
   castAll({ t: "bye" });
   const pr = room.peer; setTimeout(() => { try { pr.destroy(); } catch (e) {} }, 400);   // 학생에게 '방 닫힘'을 알린 뒤 끊음
