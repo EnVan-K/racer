@@ -173,7 +173,7 @@ function onData(conn, d) {
     if (kids.size >= MAX) { send(conn, { t: "full", max: MAX }); setTimeout(() => conn.close(), 500); return; }
     let name = clean(d.name || "친구").slice(0, 14);
     const cl = RP.host && RP.host.clash(vault, String(d.pid || ""), name, [...kids.values()]);   // 보관함·방에 같은 별명의 다른 학생 → 숫자만 바꾸게
-    if (cl) { name = cl.name; send(conn, { t: "renum", num: cl.num, name: cl.name }); }
+    if (cl) { name = cl.name; send(conn, { t: "renum", num: cl.num, name: cl.name, sync: cl.sync || 0 }); }
     if ([...kids.values()].some(o => o.name === name)) name = name + "·" + (2 + [...kids.values()].filter(o => o.name.startsWith(name)).length);
     const g1 = [...kids.values()].filter(o => o.g === 1).length, g2 = kids.size - g1;
     kids.set(conn.peer, { id: conn.peer, pid: String(d.pid || conn.peer).slice(0, 40), name, emoji: String(d.emoji || "🙂").slice(0, 4), look: d.look || {}, grade: +d.grade || 0, st: race && !race.ended ? "wait" : "lobby", g: g1 <= g2 ? 1 : 2, conn, at: Date.now() });
@@ -182,15 +182,15 @@ function onData(conn, d) {
   else if (d.t === "st" && k) { k.st = d.st; lobbyCast(); }
   else if (d.t === "res" && k) { if (d.solo) gotSolo(k, d); else gotResult(k, d); }
   else if (d.t === "bundle") gotBundle(d);
-  else if (d.t === "vlist") send(conn, { t: "vlist", list: RP.host.vlist(vault) });
-  else if (d.t === "restore") { const r = RP.host.restore(vault, d, conn); saveVault(); if (tab === "vault") render(); send(conn, r); }   // 별명마다 틀린 횟수 · 다시 정하기는 확인 숫자
+  else if (d.t === "vlist") send(conn, { t: "vlist", list: RP.host ? RP.host.vlist(vault) : [] });
+  else if (d.t === "restore" && RP.host) { const r = RP.host.restore(vault, d, conn); saveVault(); if (tab === "vault") render(); send(conn, r); }   // 별명마다 틀린 횟수 · 다시 정하기는 확인 숫자
 }
 // 학급 보관함: 학생이 들어올 때·완주할 때 보내는 기록 묶음을 별명별로 보관
 function gotBundle(d) {
   if (!d.pid || !d.meta || d.meta.id !== d.pid) return;
   const old = vault[d.pid];
   const reset = old && old.reset && d.meta.pin === old.meta.pin;   // 새 비밀 숫자를 정하면 '다시 정하기'가 풀림
-  vault[d.pid] = RP.host.keep(old, { pid: d.pid, meta: d.meta, data: d.data || {}, at: d.at || Date.now(), reset: !!reset });
+  vault[d.pid] = (RP.host ? RP.host.keep : (o, e) => e)(old, { pid: d.pid, meta: d.meta, data: d.data || {}, at: d.at || Date.now(), reset: !!reset });
   saveVault(); if (tab === "vault") render();
 }
 
@@ -364,6 +364,7 @@ function resHTML() {
 function vaultHTML() {
   const vs = Object.values(vault).filter(v => v.meta).sort((a, b) => RP.nick(a.meta).localeCompare(RP.nick(b.meta), "ko"));
   let fix = false; vs.forEach(v => { if (v.reset && !v.rcode) { v.rcode = RP.host.code(); fix = true; } }); if (fix) saveVault();   // 예전에 누른 '다시 정하기'에도 확인 숫자
+  const nLock = vs.filter(v => v.lock).length;
   const cnt = {}; vs.forEach(v => { const n = RP.nick(v.meta); cnt[n] = (cnt[n] || 0) + 1; });
   const when = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const W = window.Wallet, sm = v => W ? W.summary(v.data) : { coins: 0, today: 0, earned: 0, byGame: {} };
@@ -377,6 +378,7 @@ function vaultHTML() {
       · <b>같은 별명</b>: 이미 보관함에 있는 별명과 같은 별명으로 다른 학생이 들어오면, 그 학생의 별명 <b>숫자만</b> 저절로 바뀌고 학생 화면에 새 별명을 알려 줘요 (기록은 그대로).</p>
       ${vaultErr ? `<div class="err">⚠️ ${vaultErr}</div>` : ""}
       <div class="bar2"><button class="btn" id="vSave" ${vs.length ? "" : "disabled"}>💾 보관함 파일로 저장 (백업)</button><button class="btn" id="vLoad">📂 파일에서 불러오기</button><input type="file" id="vFile" accept=".json,application/json" style="display:none"></div></div>
+    ${nLock ? `<div class="panel" style="background:#fff4f2;border:1px solid #f3c2bb">🔒 잠긴 별명 <b>${nLock}개</b> — 누군가 비밀 숫자를 여러 번 틀렸어요. 별명 주인에게 확인한 뒤 풀어 주세요. ${nLock > 1 ? `<button class="mini" id="unlockAll">모두 풀기</button>` : ""}</div>` : ""}
     <div class="panel">${vs.length ? `<div class="scroll"><table><tr><th>별명</th><th>학년</th><th class="num" title="지금 가진 코인">🪙 지금</th><th title="마지막으로 보관된 때까지 오늘 번 코인 (게임별)">오늘 번 코인</th><th class="num">지금까지 번</th><th>마지막 보관</th><th>비밀 숫자</th><th></th></tr>
       ${vs.map(v => `<tr><td>${RP.emojiOf(v.meta.ani)} <b>${esc(RP.nick(v.meta))}</b>${cnt[RP.nick(v.meta)] > 1 ? ` <span class="pill" title="보관함에 같은 별명이 있어요. 별명 주인이 들어오면 숫자가 저절로 바뀌어요">⚠️ 같은 별명</span>` : ""}${v.lock ? ` <span class="pill" style="background:#ffe9e7;color:#b3261e">🔒 잠김</span> <button class="mini" data-unlock="${esc(v.pid)}">풀기</button>` : ""}</td><td>${v.meta.grade || "-"}학년</td>${(S => `<td class="num"><b>${S.coins}</b></td><td>${S.today ? `+${S.today} <small class="muted">${by(S.byGame)}</small>` : "-"}</td><td class="num">${S.earned}</td>`)(sm(v))}<td>${when(v.at)} <button class="mini" data-wlog="${esc(v.pid)}" title="코인 받은·쓴 내역">🪙 내역</button></td>
         <td>${v.reset ? `<span class="pill">🔑 확인 숫자 <b style="font-size:1.15em;letter-spacing:2px">${esc(v.rcode || "")}</b></span> <button class="mini" data-unreset="${esc(v.pid)}">취소</button>` : `<button class="btn" data-reset="${esc(v.pid)}">🔑 다시 정하기</button>`}</td>
@@ -420,6 +422,7 @@ function bind() {
       for (const [pid, v] of Object.entries(d.vault)) if (v && v.meta && v.meta.id === pid && (!vault[pid] || (v.at || 0) > (vault[pid].at || 0))) { vault[pid] = v; n++; }
       saveVault(); alert(`별명 ${n}개를 불러왔어요.`); render(); } catch (er) { alert("학급 보관함 파일이 아니에요."); } };
   document.querySelectorAll("[data-reset]").forEach(b => b.onclick = () => { const v = vault[b.dataset.reset]; if (!v || !confirm(`「${RP.nick(v.meta)}」의 비밀 숫자를 다시 정하게 할까요?\n화면에 나오는 확인 숫자 4자리를 그 학생에게만 알려 주세요.\n학생이 「📥 선생님 방에서 내 별명 가져오기」에서 확인 숫자를 넣고 새 비밀 숫자를 정하면 끝나요.`)) return; v.reset = true; v.rcode = RP.host.code(); v.lock = false; v.bad = 0; saveVault(); render(); });
+  const ua = document.getElementById("unlockAll"); if (ua) ua.onclick = () => { if (!confirm("잠긴 별명을 모두 풀까요?")) return; Object.values(vault).forEach(v => { v.lock = false; v.bad = 0; }); saveVault(); render(); };
   document.querySelectorAll("[data-unlock]").forEach(b => b.onclick = () => { const v = vault[b.dataset.unlock]; if (v) { v.lock = false; v.bad = 0; saveVault(); render(); } });
   document.querySelectorAll("[data-unreset]").forEach(b => b.onclick = () => { const v = vault[b.dataset.unreset]; if (v) { v.reset = false; delete v.rcode; saveVault(); render(); } });
   document.querySelectorAll("[data-wlog]").forEach(b => b.onclick = () => { const v = vault[b.dataset.wlog]; if (v && window.Wallet) Wallet.showSummary(`🪙 ${esc(RP.nick(v.meta))}의 코인 내역`, v.data, `<small>마지막 보관 ${new Date(v.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 기준 · 학생 기기에는 그 뒤 기록이 더 있을 수 있어요</small>`); });
