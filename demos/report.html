@@ -47,6 +47,7 @@
 <div class="wrap">
   <a href="class.html" class="muted">← 수업 진행 화면</a> · <a href="teacher.html" class="muted">📚 선생님 문제 세트</a>
   <h1>📈 통합 결과판 <span class="muted" style="font-size:1rem;font-weight:700">네 게임(레이싱·레이드·마을·던전)의 학급 기록을 날짜를 넘어 모아 봐요</span></h1>
+  <div id="bk"></div>
   <div class="bar2" id="period"></div>
   <div id="view"></div>
 </div>
@@ -163,6 +164,17 @@ function bind() {
   const x = $("xlsx"); if (x) x.onclick = saveXlsx;
   const h = $("clrH"); if (h) h.onclick = () => { if (!confirm("지난날 기록(오늘 것 빼고)을 모두 지울까요? 되돌릴 수 없어요.\n먼저 「엑셀로 한 번에 저장」을 해 두면 좋아요.")) return; Store.clear("class:history"); render(); };
 }
+// 💾 백업 알림 (자세한 백업·정리는 수업 진행 화면 → 🗄️ 학급 보관함)
+const BK = window.Game.Backup;
+function bkPaint() {
+  if (!BK) return; const s = BK.stats(), old = (s.nicks || s.days) && Date.now() - BK.lastAt() > 7 * DAY;
+  const ago = t => { if (!t) return ""; const d = Math.floor((Date.now() - t) / DAY); return d <= 0 ? "오늘" : d === 1 ? "어제" : d + "일 전"; };
+  $("bk").innerHTML = BK.state === "need" ? `<div class="note" style="margin-top:10px">📁 자동 백업이 잠시 쉬고 있어요. <button class="btn" id="bkOn">📁 자동 백업 다시 켜기</button></div>`
+    : old ? `<div class="note" style="margin-top:10px">💾 학급 백업을 ${BK.lastAt() ? `<b>${ago(BK.lastAt())}</b>에 마지막으로 했어요` : "<b>아직 한 번도 안 했어요</b>"}. 지난 기록은 이 컴퓨터에만 있어요. <button class="btn" id="bkSave">💾 지금 백업</button> <a href="class.html?tab=vault" class="muted">자동 백업·옮기기 →</a></div>` : "";
+  const a = $("bkOn"); if (a) a.onclick = async () => { await BK.turnOn(); bkPaint(); };
+  const b = $("bkSave"); if (b) b.onclick = () => { BK.download(); bkPaint(); };
+}
+if (BK) { BK.on(bkPaint); BK.init(); bkPaint(); }
 addEventListener("storage", e => { if (e.key === "class:results" || e.key === "class:history") render(); });
 
 // ───── 엑셀(.xlsx) 만들기: 시트 여러 개를 파일 하나에 (외부 도구 없이) ─────
