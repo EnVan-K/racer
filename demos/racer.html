@@ -398,6 +398,10 @@ const Speech = {
 };
 Speech.init(); Speech.on = Speech.ok && (prof.tts ?? !!GRADE[myGrade].tts);
 const levelOf = xp => LV.reduce((l, L, i) => (xp >= L.min ? i : l), 0);
+// 🏆 보물 가방(게임을 넘나드는 보상): 면허 트로피 — 브론즈부터, 한 번만. 예전에 딴 면허도 조용히 넣어 줌
+const BAG = window.Wallet.bag ? window.Wallet.bag(NS) : null;
+const licTrophies = (upTo, from) => { const got = []; for (let l = 1; l <= upTo; l++) if (BAG && !BAG.has("racer:lic" + l) && BAG.add("racer:lic" + l, LV[l].i, LV[l].n + " 면허 트로피", "racer", l <= from)) got.push(l); return got; };
+licTrophies(levelOf(prof.xp), 99);
 const TRACK_ID = (() => { if (MP_TRACK && TRACKS[MP_TRACK]) return MP_TRACK; const t = Store.load(NS + "track", "meadow"); return TRACKS[t] && levelOf(prof.xp) >= TRACKS[t].lv ? t : "meadow"; })();
 const T = TRACKS[TRACK_ID];
 let look = Object.assign({}, prof.equip);   // 차고에서 미리보기 중인 모습
@@ -1765,13 +1769,17 @@ function finish() {
     mAdd("races2"); if (rank <= 2) mAdd("top2"); if (!raceOff) mAdd("clean");
     const newBadges = claimBadges(); saveProf(); classReport(right);
     const lv1 = levelOf(prof.xp), L = LV[lv1], nx = LV[lv1 + 1];
+    const newT = licTrophies(lv1, lv0).filter(l => l > lv0).map(l => [LV[l].i, LV[l].n + " 면허 트로피"]);
+    if (BAG && log.length && right === log.length && BAG.add("racer:perfect", "🌟", "퍼펙트 트로피", "racer")) newT.push(["🌟", "퍼펙트 트로피"]);
+    newT.forEach(([e, n], i) => setTimeout(() => window.Wallet.trophyToast(e, n), 1500 + i * 4200));
     const pct0 = lv1 > lv0 ? 0 : nx ? (xp0 - L.min) / (nx.min - L.min) * 100 : 100, pct1 = nx ? (prof.xp - L.min) / (nx.min - L.min) * 100 : 100;
     const rewardHTML = `<div class="reward">${rows.filter(r => r[1]).map(([t, n, v]) => `<div class="rr"><span>${t}${n > 1 ? ` × ${n}` : ""}</span><b>+${v} 🪙</b></div>`).join("")}${less ? `<div class="rr" style="opacity:.75;font-size:.85em"><span>💡 같은 문제는 하루 ${W.RULES.fullPerDay}번까지 코인을 다 받아요. 새 문제·복습 문제를 풀면 더 받아요</span></div>` : ""}
       <div class="tot">+<span id="earnN">0</span> 🪙</div>
       <div class="pbar" style="margin:8px 0 0"><span>${L.i} ${L.n} 면허</span><span class="xp"><i id="xpFill" style="width:${pct0}%"></i></span><span class="xpt">${nx ? `${prof.xp - L.min}/${nx.min - L.min}` : "MAX"}</span><span>🪙 ${prof.coins}</span></div></div>` +
       (newBadges.length ? `<div class="newb">🏅 새 배지!<br>${newBadges.map(({ b, t }) => `<span style="font-weight:700">${b.icon} ${b.name} ${TIER[t].i} ${TIER[t].n} +${TIER[t].coin}🪙</span>`).join("<br>")}</div>` : "") +
       misHTML(misDoneRace) +
-      (lv1 > lv0 ? `<div class="lvup">🎉 ${L.i} ${L.n} 면허를 땄어요!<br><span style="font-weight:600">새로 열림: ${unlocksAt(lv1).join(" · ")}</span></div>` : "");
+      (lv1 > lv0 ? `<div class="lvup">🎉 ${L.i} ${L.n} 면허를 땄어요!<br><span style="font-weight:600">새로 열림: ${unlocksAt(lv1).join(" · ")}</span></div>` : "") +
+      (newT.length ? `<div class="lvup" style="background:#fff6d6;border-color:#ffd23f">🏆 새 보물 ${newT.map(([e, n]) => e + " " + n).join(" · ")}<br><span style="font-weight:600">🏡 배움 마을 내 집 마당에 놓을 수 있어요</span></div>` : "");
     $("endBox").innerHTML = `<h1>${["🥇", "🥈", "🥉"][rank - 1] || "🏅"} ${rank}위 완주!</h1>
       <p>기록 ${fmt(me.finishTime)} · 정답 <b>${right}/${log.length}</b>${right === log.length ? " · 🌟 퍼펙트!" : ""}</p>
       ${rewardHTML}
