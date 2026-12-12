@@ -1805,7 +1805,7 @@ function unlocksAt(l) {
 let gradePick = false;
 function profHTML() {
   const l = levelOf(prof.xp), L = LV[l], nx = LV[l + 1], pct = nx ? (prof.xp - L.min) / (nx.min - L.min) * 100 : 100;
-  return `<div class="who"><span class="em">${PLAYER.emoji}</span><span class="nm">${PLAYER.nick}</span><button id="gradeBtn">🎒 ${myGrade}학년</button><button id="whoBtn">👤 다른 별명</button>
+  return `<div class="who"><span class="em">${PLAYER.emoji}</span><span class="nm">${PLAYER.nick}</span><button id="gradeBtn">🎒 ${myGrade}학년</button><button id="whoBtn">👤 다른 별명</button><button id="hubBtn">📒 내 포트폴리오</button>
       ${gradePick ? `<div class="gpick">${[1, 2, 3, 4, 5, 6].map(g => `<button data-g="${g}" class="${g === myGrade ? "on" : ""}">${g}학년</button>`).join("")}</div>` : ""}</div>` +
     `<div class="pbar"><span>${L.i} ${L.n} 면허</span><span class="xp"><i style="width:${pct}%"></i></span><span class="xpt">${nx ? `${prof.xp - L.min}/${nx.min - L.min}` : "MAX"}</span><span>🪙 ${prof.coins}</span></div>` +
     (nx ? `<div class="pnext">다음 ${nx.i} ${nx.n} 면허에서 열림: ${unlocksAt(l + 1).join(" · ")}</div>` : `<div class="pnext">최고 등급이에요! 🌈</div>`);
@@ -1909,6 +1909,7 @@ function openTracks() {
 $("trackBtn").onclick = openTracks;
 $("profBar").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "hubBtn") { location.href = HUB_URL; return; }
   if (b.id === "whoBtn") { if (confirm("다른 별명으로 바꿀까요? (지금 기록은 그대로 저장돼 있어요)")) window.RacerProfile.switchUser(); return; }
   if (b.id === "gradeBtn") { gradePick = !gradePick; $("profBar").innerHTML = profHTML(); return; }
   if (b.dataset.g) { myGrade = raceGrade = +b.dataset.g; window.RacerProfile.setGrade(PLAYER.id, myGrade); gradePick = false; if (prof.tts == null) Speech.on = Speech.ok && !!GRADE[myGrade].tts; sndUI(); $("profBar").innerHTML = profHTML(); Sound.click(); }
@@ -1955,6 +1956,7 @@ sndUI();
 // ───────────────── 친구와 함께 달리기 ─────────────────
 // 방장 브라우저가 중심이 되고, 친구 브라우저들이 방 번호로 방장에게 직접 연결(PeerJS). 우리 서버는 필요 없음.
 // 위치·출발 신호·완주 시간만 주고받고, 문제는 각자 자기 복습 노트에 맞춰 나옴.
+const HUB_URL = "https://envan-k.github.io/portfolio/";   // 📒 나의 배움 포트폴리오(통합 홈) — 올릴 때 새 주소로 바뀜
 const MP_MAX = 6, MP_PREFIX = "jdracer-kr-", GRID_LAT = [0, -6, 6, -3, 3, -7.5];
 const mp = { on: false, host: false, phase: "menu", peer: null, conns: new Map(), hostConn: null, code: "", myId: "", players: [], err: "", sendAcc: 0, standAcc: 0, rn: 0, rank: 0, Peer: null };
 const remotes = new Map(), aiList = racers.filter(r => !r.isPlayer);
